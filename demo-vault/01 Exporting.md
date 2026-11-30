@@ -5,8 +5,8 @@ An export starts from a set of **roots** and grows downwards through their depen
 - Right-click a note in the file explorer and choose **Export with dependencies**.
 - Right-click a folder — every note inside it becomes a root of its own.
 - Select several files, then right-click — each selected file is a root.
-- Run the **Export active note with its dependencies** command.
-- Run the **Export the whole vault** command — every note in the vault becomes a root.
+- Run the `Export active note with its dependencies` command.
+- Run the `Export the whole vault` command — every note in the vault becomes a root.
 
 ```code-button
 ---
