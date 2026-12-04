@@ -12,6 +12,7 @@ import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
 import { App } from 'obsidian-test-mocks/obsidian';
 import {
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -55,9 +56,22 @@ const EXPECTED_BOUND_KEYS: (keyof PluginSettings)[] = [
   'shouldWriteContextReadme'
 ];
 
+/**
+ * The first tab built in a worker pays one-off setup in the settings-tab base and the mocked `App` - about
+ * 30 ms more than any later build, idle. On a machine shared by five test runs on two processors that once
+ * pushed `should create an instance` past vitest's 5 s default, a red gate that reads exactly like a
+ * regression. So one tab is built up front, under a budget stated here, and each test times only its own work.
+ */
+const WARM_UP_TIMEOUT_IN_MILLISECONDS = 30_000;
+
 describe('PluginSettingsTab', () => {
   let app: AppOriginal;
   let bindSpy: MockInstance<PluginSettingsTab['bind']>;
+
+  beforeAll(() => {
+    app = App.createConfigured__().asOriginalType__();
+    createTab();
+  }, WARM_UP_TIMEOUT_IN_MILLISECONDS);
 
   beforeEach(() => {
     vi.clearAllMocks();
