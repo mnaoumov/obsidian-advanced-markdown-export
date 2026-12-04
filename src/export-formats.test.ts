@@ -11,10 +11,15 @@ import {
 import {
   getAvailableExportFormatOptions,
   getExportFormatOptions,
+  getExportLayoutOptions,
   parseExportFormat,
+  parseExportLayout,
   resolveAvailableExportFormat
 } from './export-formats.ts';
-import { ExportFormat } from './plugin-settings.ts';
+import {
+  ExportFormat,
+  ExportLayout
+} from './plugin-settings.ts';
 
 interface MockIsDesktopApp {
   // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- Each test selects the platform branch by changing this mock flag.
@@ -62,5 +67,11 @@ describe('export formats', () => {
     expect(parseExportFormat('Markdown')).toBe(ExportFormat.Markdown);
     expect(parseExportFormat('Pdf')).toBe(ExportFormat.Pdf);
     expect(() => parseExportFormat('Docx')).toThrow('Unknown export format: Docx');
+  });
+
+  it('should list every layout, the vault folders first, and parse each one back', () => {
+    expect([...getExportLayoutOptions().keys()]).toEqual([ExportLayout.VaultStructure, ExportLayout.Trimmed, ExportLayout.Flat]);
+    expect(parseExportLayout('Flat')).toBe(ExportLayout.Flat);
+    expect(() => parseExportLayout('Nested')).toThrow('Unknown export layout: Nested');
   });
 });

@@ -4,6 +4,7 @@ import type {
   TAbstractFile as TAbstractFileOriginal
 } from 'obsidian';
 
+import { prompt } from '@mnaoumov/obsidian-lib/modals/prompt';
 import { setTimeoutAsync } from '@mnaoumov/typescript-lib/async';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import {
@@ -28,13 +29,22 @@ import { DependencyResolver } from '../dependency-resolver.ts';
 import { ExportForest } from '../export-forest.ts';
 import {
   ExportFormat,
+  ExportLayout,
   PluginSettings
 } from '../plugin-settings.ts';
 import { showExportTreeModal } from './export-tree-modal.ts';
 
+// The rename prompt is the one other place the modal waits for a human.
+vi.mock('@mnaoumov/obsidian-lib/modals/prompt', () => ({ prompt: vi.fn() }));
+
 interface OpenedModal {
   readonly contentEl: HTMLElement;
   readonly promise: Promise<ExportChoice | null>;
+}
+
+interface OpenModalOptions {
+  readonly fileNamePattern?: string;
+  readonly initialLayout?: ExportLayout;
 }
 
 describe('showExportTreeModal', () => {
@@ -112,7 +122,7 @@ describe('showExportTreeModal', () => {
    * The mock `Modal` auto-closes on a timer, so the modal's own element is captured as it opens and the
    * promise is deliberately left un-awaited - the test drives the DOM and only then settles it.
    */
-  function openModal(forest: ExportForest): OpenedModal {
+  function openModal(forest: ExportForest, options: OpenModalOptions = {}): OpenedModal {
     let contentEl: HTMLElement | undefined;
     Modal.prototype.open = function open(this: Modal): void {
       contentEl = this.contentEl;
@@ -121,8 +131,10 @@ describe('showExportTreeModal', () => {
 
     const promise = showExportTreeModal({
       app: app.asOriginalType__(),
+      fileNamePattern: options.fileNamePattern ?? '{{fileName}}',
       forest,
-      initialFormat: ExportFormat.Markdown
+      initialFormat: ExportFormat.Markdown,
+      initialLayout: options.initialLayout ?? ExportLayout.VaultStructure
     });
 
     if (!contentEl) {
@@ -147,6 +159,19 @@ describe('showExportTreeModal', () => {
     }
 
     button.simulateClick__();
+  }
+
+  /**
+   * Finds a dropdown by an option it offers, since the layout and the format dropdowns are both captured.
+   */
+  function getDropdown(optionValue: string): DropdownComponent {
+    const dropdown = capturedDropdowns.find((candidate) => [...candidate.selectEl.options].some((option) => option.value === optionValue));
+
+    if (!dropdown) {
+      throw new Error(`No dropdown offers ${optionValue}`);
+    }
+
+    return dropdown;
   }
 
   function getCheckboxes(contentEl: HTMLElement): HTMLInputElement[] {
@@ -448,6 +473,142 @@ describe('showExportTreeModal', () => {
     });
   });
 
+  describe('the outgoing names', () => {
+    function getRow(contentEl: HTMLElement, path: string): HTMLElement {
+      const rowEl = [...contentEl.querySelectorAll<HTMLElement>('.tree-item-self')]
+        .find((candidate) => candidate.querySelector('.advanced-markdown-export-path')?.textContent === path);
+
+      if (!rowEl) {
+        throw new Error(`No row for ${path}`);
+      }
+
+      return rowEl;
+    }
+
+    function getOutputEl(contentEl: HTMLElement, path: string): HTMLElement | null {
+      return getRow(contentEl, path).querySelector<HTMLElement>('.advanced-markdown-export-output-path');
+    }
+
+    function getRenameEl(contentEl: HTMLElement, path: string): HTMLElement {
+      return castTo<HTMLElement>(getRow(contentEl, path).querySelector('.advanced-markdown-export-rename'));
+    }
+
+    async function accept(promise: Promise<ExportChoice | null>): Promise<Map<string, string>> {
+      clickButton('Export');
+      const choice = await promise;
+      return new Map(choice?.outputPaths);
+    }
+
+    it('should keep every vault path by default and show no outgoing path', async () => {
+      createExampleGraph();
+      const forest = createForest(['Example/A.md']);
+      await forest.expand(forest.getRootIds()[0] ?? '');
+      const { contentEl, promise } = openModal(forest);
+
+      expect(getOutputEl(contentEl, 'Example/A1.png')?.style.display).toBe('none');
+      expect(await accept(promise)).toEqual(new Map([['Example/A.md', 'Example/A.md'], ['Example/A1.png', 'Example/A1.png']]));
+    });
+
+    it('should show where each file lands once the layout is switched, and name an attachment after its note', async () => {
+      app.vault.createFolderSync__('Example');
+      app.vault.createSync__('Example/A1.png', 'a1');
+      app.vault.createSync__('Example/A.md', '---\ntitle: Alpha\n---\n![[Example/A1.png]]');
+      const forest = createForest(['Example/A.md']);
+      await forest.expand(forest.getRootIds()[0] ?? '');
+      const { contentEl, promise } = openModal(forest, { fileNamePattern: '{{noteTitle}} - {{fileName}}' });
+      const layoutDropdown = getDropdown(ExportLayout.Flat);
+
+      layoutDropdown.selectEl.value = ExportLayout.Flat;
+      layoutDropdown.simulateChange__();
+
+      expect(getOutputEl(contentEl, 'Example/A1.png')?.textContent).toBe('→ Alpha - A1.png');
+      expect(await accept(promise)).toEqual(new Map([['Example/A.md', 'Alpha - A.md'], ['Example/A1.png', 'Alpha - A1.png']]));
+    });
+
+    it('should rename one file from its pencil, and put the pattern\'s name back for an empty answer', async () => {
+      createExampleGraph();
+      const forest = createForest(['Example/A.md']);
+      await forest.expand(forest.getRootIds()[0] ?? '');
+      const { contentEl, promise } = openModal(forest);
+
+      vi.mocked(prompt).mockResolvedValueOnce('Picture');
+      getRenameEl(contentEl, 'Example/A1.png').click();
+      await settle();
+
+      expect(vi.mocked(prompt).mock.calls[0]?.[0]).toMatchObject({ defaultValue: 'A1', title: 'Export A1.png as' });
+      expect(getOutputEl(contentEl, 'Example/A1.png')?.textContent).toBe('→ Example/Picture.png');
+
+      vi.mocked(prompt).mockResolvedValueOnce(null);
+      getRenameEl(contentEl, 'Example/A1.png').click();
+      await settle();
+
+      expect(getOutputEl(contentEl, 'Example/A1.png')?.textContent).toBe('→ Example/Picture.png');
+
+      vi.mocked(prompt).mockResolvedValueOnce(' ');
+      getRenameEl(contentEl, 'Example/A1.png').click();
+      await settle();
+
+      expect(getOutputEl(contentEl, 'Example/A1.png')?.textContent).toBe('');
+      await promise;
+    });
+
+    it('should ask nothing for a file that is not in the export', async () => {
+      createExampleGraph();
+      const forest = createForest(['Example/A.md']);
+      await forest.expand(forest.getRootIds()[0] ?? '');
+      const { contentEl, promise } = openModal(forest);
+
+      getRenameEl(contentEl, 'Example/B.md').click();
+      await settle();
+
+      expect(getRenameEl(contentEl, 'Example/B.md').style.display).toBe('none');
+      expect(prompt).not.toHaveBeenCalled();
+      await promise;
+    });
+
+    it('should mark a name clash on both rows', async () => {
+      app.vault.createFolderSync__('X');
+      app.vault.createFolderSync__('Y');
+      app.vault.createSync__('X/A.md', '# X');
+      app.vault.createSync__('Y/A.md', '# Y');
+      const { contentEl, promise } = openModal(createForest(['X/A.md', 'Y/A.md']), { initialLayout: ExportLayout.Flat });
+
+      for (const path of ['X/A.md', 'Y/A.md']) {
+        expect(getRow(contentEl, path).classList.contains('advanced-markdown-export-clash')).toBe(true);
+        expect(getOutputEl(contentEl, path)?.getAttribute('title')).toContain('same name');
+      }
+
+      expect(await accept(promise)).toEqual(new Map([['X/A.md', 'X - A.md'], ['Y/A.md', 'Y - A.md']]));
+    });
+
+    it('should let a signature follow its pair rather than be renamed on its own', async () => {
+      app.vault.createSync__('Scan.pdf', 'pdf');
+      app.vault.createSync__('Scan.pdf.p7s', 'sig');
+      const { contentEl, promise } = openModal(createForest(['Scan.pdf', 'Scan.pdf.p7s']), { fileNamePattern: 'Passport' });
+
+      expect(getRenameEl(contentEl, 'Scan.pdf.p7s').style.display).toBe('none');
+      expect(getOutputEl(contentEl, 'Scan.pdf.p7s')?.getAttribute('title')).toBe('Named after Scan.pdf, which it signs.');
+      expect(await accept(promise)).toEqual(new Map([['Scan.pdf.p7s', 'Passport.pdf.p7s'], ['Scan.pdf', 'Passport.pdf']]));
+    });
+
+    it('should hide the layout and the outgoing names while a document format is picked', async () => {
+      createExampleGraph();
+      const { contentEl, promise } = openModal(createForest(['Example/A.md']), { initialLayout: ExportLayout.Flat });
+      const layoutRowEl = getDropdown(ExportLayout.Flat).selectEl.closest<HTMLElement>('.setting-item');
+      const formatDropdown = getDropdown(ExportFormat.Markdown);
+
+      expect(getOutputEl(contentEl, 'Example/A.md')?.textContent).toBe('→ A.md');
+
+      formatDropdown.selectEl.value = ExportFormat.Epub;
+      formatDropdown.simulateChange__();
+
+      expect(layoutRowEl?.style.display).toBe('none');
+      expect(getOutputEl(contentEl, 'Example/A.md')?.style.display).toBe('none');
+      expect(getOutputEl(contentEl, 'Example/A.md')?.hasAttribute('title')).toBe(false);
+      await promise;
+    });
+  });
+
   describe('accepting and cancelling', () => {
     it('should resolve with the export set once Export is pressed', async () => {
       createExampleGraph();
@@ -463,11 +624,7 @@ describe('showExportTreeModal', () => {
     it('should resolve with the format picked in the dropdown', async () => {
       createExampleGraph();
       const { promise } = openModal(createForest(['Example/A.md']));
-      const dropdown = capturedDropdowns[0];
-
-      if (!dropdown) {
-        throw new Error('No format dropdown');
-      }
+      const dropdown = getDropdown(ExportFormat.Markdown);
 
       expect(dropdown.selectEl.value).toBe(ExportFormat.Markdown);
       dropdown.selectEl.value = ExportFormat.Epub;

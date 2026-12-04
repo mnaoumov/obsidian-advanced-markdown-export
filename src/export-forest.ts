@@ -323,6 +323,23 @@ export class ExportForest {
   }
 
   /**
+   * The note a file was first reached from, which an attachment's name can carry.
+   *
+   * @param path - The file's vault path.
+   * @returns The first linking path, or `null` for a root or a path not in the tree.
+   */
+  public getReferrerPath(path: string): null | string {
+    const ownerId = this.ownerIdByPath.get(path);
+
+    if (ownerId === undefined) {
+      return null;
+    }
+
+    const [firstParentPath = null] = this.getNodeOrThrow(ownerId).parentPaths;
+    return firstParentPath;
+  }
+
+  /**
    * The ids of the roots, in the order the user supplied them.
    *
    * @returns The root ids.

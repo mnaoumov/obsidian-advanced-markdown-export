@@ -58,9 +58,39 @@ So a cycle cannot expand forever, a file is never exported twice, and the checkb
 
 ## What you get
 
-The bundle keeps the folder structure it had in the vault. That is deliberate: links between the files you included still resolve after unzipping, and two files that share a name cannot overwrite each other.
+By default the bundle keeps the folder structure it had in the vault, so links between the files you included resolve after unzipping without being touched, and two files that share a name cannot overwrite each other.
+
+The **Layout** dropdown under the tree changes that for one export, and the **Layout** setting picks where it starts:
+
+- **Vault folders**: every file at its vault path. This is the default.
+- **Vault folders, shared parents removed**: the parent folders that every exported file shares are left out. Export `Example/A.md` with its images and you get `A.md` and `Attachments/A1.png`, not `Example/A.md` and `Example/Attachments/A1.png`.
+- **One folder**: every file side by side in the bundle itself.
 
 Links pointing at files you left out are the one case that needs a decision — the **Dangling links** setting makes it.
+
+### Names that carry their context
+
+A file that leaves the vault leaves its folder and its note behind. `Scan.pdf` meant something next to the note that embeds it. In someone's downloads folder it means nothing. The **File name pattern** setting names every exported file instead, from these tokens:
+
+- `{{fileName}}`: the file's own name, without its extension.
+- `{{folderName}}`: the name of the folder it sits in.
+- `{{noteFileName}}`: the name of the note it belongs to. For a note that is the note itself. For an attachment it is the note it was reached from in the tree.
+- `{{noteTitle}}`: that note's `title` property, or its name when it has none.
+- `{{date:YYYY-MM-DD}}`: the date of the export, in any [moment.js format](https://momentjs.com/docs/#/displaying/format/).
+
+The tokens are written the way `Custom Attachment Location` writes them, so a pattern from one plugin reads the same in the other. The default is `{{fileName}}`, which keeps every name. With `{{noteTitle}} - {{fileName}}`, a `Scan.pdf` embedded in a note titled `Passport renewal` travels as `Passport renewal - Scan.pdf`. The extension always stays. Characters that a file system does not accept, such as `:` or `/`, become `-`.
+
+When a file lands anywhere but its vault path, its row in the tree shows where, after an arrow: `→ Passport renewal - Scan.pdf`. The pencil on a row renames that one file for this export. Clear the name to go back to the pattern's.
+
+A detached signature follows its file. `Scan.pdf.p7s` (or `.sig`, `.asc`) next to `Scan.pdf` becomes `Passport renewal - Scan.pdf.p7s`, so renaming never splits the pair. It has no pencil of its own.
+
+When two files would land under one name in one folder, which happens easily in **One folder**, both get their folder names in front, nearest first, until they differ: `X/A.png` and `Y/A.png` become `X - A.png` and `Y - A.png`. If even the whole path cannot tell them apart, a number is added: `A (2).png`. Both rows are marked in the tree, so nothing is renamed behind your back.
+
+Whenever a file moves or is renamed, every link to it from another exported note is rewritten to point at its new place. A wikilink gets the full path from the bundle's top, as `[[Notes - B]]`. A markdown link gets the path from the linking note, as `[text](<../Other/B.md>)`. Its heading, its alias and the `!` of an embed are kept. The vault itself never changes. Only the copies are named and linked differently.
+
+### One attachment on its own
+
+Right-click an attachment and choose **Export a renamed copy** to send just that file, without its note. It takes the same pattern, with `{{noteFileName}}` and `{{noteTitle}}` taken from a note that links to it. On the desktop a save dialog opens with the new name filled in. On mobile the copy goes where an EPUB would. A detached signature next to it is written alongside under the same new name.
 
 That rewriting applies to markdown. Every other file is copied byte for byte, a canvas included — so a canvas node pointing at a file you excluded keeps that node as it was, whatever the setting says.
 
@@ -96,6 +126,6 @@ Links are settled for a document that has no vault around it. A link to another 
 
 ## Where it goes
 
-On the desktop, choosing **Export** opens a system directory picker, so the bundle can land anywhere — including outside your vault. An EPUB or a PDF gets the system save dialog instead, named after what you exported.
+On the desktop, choosing **Export** opens a system directory picker, so the bundle can land anywhere — including outside your vault. An EPUB or a PDF gets the system save dialog instead, named by the **File name pattern** applied to what you exported. A folder fills `{{fileName}}` and `{{noteTitle}}` with its own name, and a multi-selection with `Export`.
 
 On mobile there is no such picker, so the bundle goes to a vault-relative folder instead: the **Output folder** setting if you have set one, otherwise a folder you are asked to name once per export. Turn on **Create a ZIP archive** and you get a single `.zip` instead of a folder, on either platform. An EPUB lands in the same place, as `<name>.epub`.

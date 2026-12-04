@@ -194,6 +194,83 @@ describe('exportBundle', () => {
     });
   });
 
+  describe('files that move or are renamed', () => {
+    async function exportMoved(files: TFileOriginal[], outputPaths: Map<string, string>): Promise<void> {
+      await exportBundle({
+        app: app.asOriginalType__(),
+        files,
+        outputPaths,
+        settings,
+        target
+      });
+    }
+
+    it('should write each file at its planned path, and keep the vault path for a file the plan leaves out', async () => {
+      app.vault.createFolderSync__('Docs');
+      const scan = await createBinaryFile('Docs/Scan.pdf', 'pdf');
+      const other = await createBinaryFile('Other.png', 'png');
+
+      await exportMoved([scan, other], new Map([['Docs/Scan.pdf', 'Passport - Scan.pdf']]));
+
+      expect([...target.writtenFiles.keys()]).toEqual(['Passport - Scan.pdf', 'Other.png']);
+    });
+
+    it('should point a wikilink at the new full path, keeping the embed, the heading and the alias', async () => {
+      app.vault.createFolderSync__('Example');
+      const b = createFile('Example/B.md', '# B');
+      const image = await createBinaryFile('Example/A1.png', 'a1');
+      const note = createFile('Example/A.md', 'See [[B#Part|the other]] and [[B]].\n![[A1.png]]');
+
+      await exportMoved(
+        [note, b, image],
+        new Map([
+          ['Example/A.md', 'A.md'],
+          ['Example/A1.png', 'Img/A1 copy.png'],
+          ['Example/B.md', 'Notes - B.md']
+        ])
+      );
+
+      expect(getWrittenText('A.md')).toBe('See [[Notes - B#Part|the other]] and [[Notes - B]].\n![[Img/A1 copy.png]]');
+    });
+
+    it('should point a markdown link at the new path relative to the linking note', async () => {
+      app.vault.createFolderSync__('Example');
+      const b = createFile('Example/B.md', '# B');
+      const note = createFile('Example/A.md', 'See [the other](B.md#Part) and ![pic](B.md).');
+
+      await exportMoved(
+        [note, b],
+        new Map([
+          ['Example/A.md', 'Sub/A.md'],
+          ['Example/B.md', 'Other/B copy.md']
+        ])
+      );
+
+      expect(getWrittenText('Sub/A.md')).toBe('See [the other](<../Other/B copy.md#Part>) and ![pic](<../Other/B copy.md>).');
+    });
+
+    it('should point links of a file the plan leaves out at the vault path of a target it leaves out too', async () => {
+      app.vault.createFolderSync__('Example');
+      const b = createFile('Example/B.md', '# B');
+      const moved = createFile('Moved.md', '# M');
+      const note = createFile('Example/A.md', 'See [](B.md) and [[B]] and [[Moved]].');
+
+      await exportMoved([note, b, moved], new Map([['Moved.md', 'Elsewhere/M.md']]));
+
+      expect(getWrittenText('Example/A.md')).toBe('See [](<B.md>) and [[Example/B]] and [[Elsewhere/M]].');
+    });
+
+    it('should still apply the dangling-link policy to a link out of the export', async () => {
+      settings.danglingLinkAction = DanglingLinkAction.Remove;
+      createFile('Out.md', '# Out');
+      const note = createFile('Example A.md', 'See [[Out]].');
+
+      await exportMoved([note], new Map([['Example A.md', 'A.md']]));
+
+      expect(getWrittenText('A.md')).toBe('See .');
+    });
+  });
+
   describe('a plugin code block', () => {
     const NOTE = 'Before\n```dataview\nLIST\n```\nAfter';
 

@@ -1,6 +1,45 @@
 import { Platform } from 'obsidian';
 
-import { ExportFormat } from './plugin-settings.ts';
+import {
+  ExportFormat,
+  ExportLayout
+} from './plugin-settings.ts';
+
+/**
+ * Listed in the order a dropdown shows them: the plugin's original layout first.
+ */
+const EXPORT_LAYOUT_ENTRIES: readonly (readonly [ExportLayout, string])[] = [
+  [ExportLayout.VaultStructure, 'Vault folders'],
+  [ExportLayout.Trimmed, 'Vault folders, shared parents removed'],
+  [ExportLayout.Flat, 'One folder']
+];
+
+/**
+ * Every layout with its label, in the order a dropdown lists them.
+ *
+ * @returns A fresh map, so a dropdown may take ownership of it.
+ */
+export function getExportLayoutOptions(): Map<ExportLayout, string> {
+  return new Map(EXPORT_LAYOUT_ENTRIES);
+}
+
+/**
+ * Reads a layout back from its stored or displayed value.
+ *
+ * @param value - The layout's value.
+ * @returns The layout.
+ * @throws When the value names no layout.
+ */
+export function parseExportLayout(value: string): ExportLayout {
+  const layoutsByValue = new Map<string, ExportLayout>(EXPORT_LAYOUT_ENTRIES.map(([candidate]) => [candidate, candidate]));
+  const layout = layoutsByValue.get(value);
+
+  if (layout === undefined) {
+    throw new Error(`Unknown export layout: ${value}`);
+  }
+
+  return layout;
+}
 
 /**
  * Listed in the order a dropdown shows them: the plugin's original output first.

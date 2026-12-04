@@ -68,6 +68,31 @@
     white-space: nowrap;
   }
 
+  /* Where a file lands in the bundle, shown only when that is not its vault path. */
+  .advanced-markdown-export-output-path {
+    color: var(--text-accent);
+    font-size: var(--font-smaller);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Renames the exported copy. Stays out of the way until the row is hovered or focused. */
+  .advanced-markdown-export-rename {
+    flex-shrink: 0;
+    opacity: 0.5;
+  }
+
+  .tree-item-self:hover .advanced-markdown-export-rename,
+  .advanced-markdown-export-rename:focus-visible {
+    opacity: 1;
+  }
+
+  /* A file whose name met another one's in the same folder, so it carries its folder names or a number. */
+  .advanced-markdown-export-clash .advanced-markdown-export-output-path {
+    color: var(--text-warning);
+  }
+
   /* A note that links TO its parent row, offered when Offer backlinks is on. */
   .advanced-markdown-export-backlink-badge {
     border: 1px solid var(--background-modifier-border);

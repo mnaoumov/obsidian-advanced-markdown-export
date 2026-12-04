@@ -11,6 +11,10 @@ import {
   extractReferenceFile,
   splitSubpath
 } from '@mnaoumov/obsidian-lib/link';
+import {
+  dirname,
+  relative
+} from '@mnaoumov/typescript-lib/path';
 
 import type { ReadonlyPluginSettings } from './plugin-settings.ts';
 
@@ -40,6 +44,12 @@ export interface ExportBundleParams {
    * Called after each file is written.
    */
   readonly onProgress?: ExportProgressListener;
+
+  /**
+   * Where each file lands inside the bundle, keyed by vault path. A file missing from it, or a missing
+   * plan, keeps its vault path.
+   */
+  readonly outputPaths?: ReadonlyMap<string, string>;
 
   /**
    * The settings, read for the dangling-link policy.
@@ -102,26 +112,44 @@ export interface ExportTarget {
   /**
    * Writes one file into the bundle.
    *
-   * @param relativePath - The file's vault-relative path, preserved verbatim inside the bundle.
+   * @param relativePath - The file's path inside the bundle: its vault path, unless a layout or a name
+   * moved it.
    * @param data - The file's bytes.
    * @returns A {@link Promise} that resolves when the file is written.
    */
   readonly writeFile: (relativePath: string, data: Uint8Array) => Promise<void>;
 }
 
+interface BuildMovedLinkParams {
+  readonly reference: Reference;
+  readonly sourceOutputPath: string;
+  readonly targetFile: TFile;
+  readonly targetOutputPath: string;
+}
+
 interface ConvertLinkParams {
   readonly app: App;
   readonly exportedPaths: ReadonlySet<string>;
   readonly file: TFile;
+
+  /**
+   * The output paths, or `null` when every file keeps its vault path.
+   */
+  readonly movedOutputPaths: null | ReadonlyMap<string, string>;
   readonly settings: ReadonlyPluginSettings;
 }
 
+const MARKDOWN_EXTENSION = '.md';
+const WIKILINK_PREFIX = '[[';
+const WIKILINK_SUFFIX = ']]';
+
 /**
- * Writes the chosen files into a bundle, keeping every vault-relative path.
+ * Writes the chosen files into a bundle, each at its planned output path.
  *
- * Preserving the structure is what makes this near-identity work: a link between two included files is
- * still correct in the bundle without being touched at all, and two files with the same name can never
- * collide. Only links pointing OUT of the export need a decision, and that is the dangling-link setting.
+ * With no plan, or a plan that keeps every vault path, this is near-identity: a link between two
+ * included files is still correct in the bundle without being touched at all. Once any file moves or is
+ * renamed, every link to an included file is rewritten to point at where that file now is. Links
+ * pointing OUT of the export need a decision either way, and that is the dangling-link setting.
  *
  * A note can also have its plugin code blocks (`Dataview`, `Tasks`) replaced by what they render, when the
  * setting asks for it.
@@ -144,6 +172,8 @@ export async function exportBundle(params: ExportBundleParams): Promise<ExportBu
     target
   } = params;
   const exportedPaths = new Set<string>(files.map((file) => file.path));
+  const outputPaths = params.outputPaths ?? new Map<string, string>();
+  const isMoved = files.some((file) => (outputPaths.get(file.path) ?? file.path) !== file.path);
   let writtenCount = 0;
   let isCancelled = false;
 
@@ -159,18 +189,47 @@ export async function exportBundle(params: ExportBundleParams): Promise<ExportBu
           app,
           exportedPaths,
           file,
+          movedOutputPaths: isMoved ? outputPaths : null,
           settings
         })
       )
       : new Uint8Array(await app.vault.readBinary(file));
 
-    await target.writeFile(file.path, data);
+    await target.writeFile(outputPaths.get(file.path) ?? file.path, data);
     writtenCount++;
     params.onProgress?.({ processed: writtenCount, total: files.length });
   }
 
   await target.finish();
   return { isCancelled, writtenCount };
+}
+
+/**
+ * Writes a link to a file at its new place in the bundle, in the link's own style.
+ *
+ * A wikilink takes the target's full path from the bundle root, as a vault-absolute link would, so it
+ * resolves in a vault opened on the bundle whatever the names around it; a note drops its `.md` as
+ * Obsidian writes it. A markdown link takes the path relative to the linking note, in angle brackets so a
+ * space needs no escaping. The `#heading` or `^block`, the `!` of an embed and the link's own text are kept.
+ */
+function buildMovedLink(params: BuildMovedLinkParams): string {
+  const { original } = params.reference;
+  const isEmbed = original.startsWith('!');
+  const embedPrefix = isEmbed ? '!' : '';
+  const { subpath } = splitSubpath(params.reference.link);
+
+  if (original.startsWith(WIKILINK_PREFIX, embedPrefix.length)) {
+    // A note keeps its `.md` in the output path, since its extension never changes, so it can be cut off.
+    const linkPath = isMarkdownFile(params.targetFile) ? params.targetOutputPath.slice(0, -MARKDOWN_EXTENSION.length) : params.targetOutputPath;
+    const pipeIndex = original.indexOf('|');
+    const alias = pipeIndex === -1 ? '' : original.slice(pipeIndex, -WIKILINK_SUFFIX.length);
+    return `${embedPrefix}[[${linkPath}${subpath}${alias}]]`;
+  }
+
+  // The link's own text, read off what was written, so an empty text stays empty.
+  const text = original.slice(embedPrefix.length + 1, original.indexOf(']('));
+  const relativePath = relative(dirname(params.sourceOutputPath), params.targetOutputPath);
+  return `${embedPrefix}[${text}](<${relativePath}${subpath}>)`;
 }
 
 /**
@@ -183,12 +242,23 @@ function convertLink(link: Reference, params: ConvertLinkParams): MaybeReturn<st
     sourcePathOrFile: params.file
   });
 
-  /*
-   * Nothing to do for a link that already resolves inside the bundle, and nothing sensible to do for one
-   * that resolved to nothing in the vault either.
-   */
-  if (!targetFile || params.exportedPaths.has(targetFile.path)) {
+  // Nothing sensible to do for a link that resolved to nothing in the vault.
+  if (!targetFile) {
     return;
+  }
+
+  if (params.exportedPaths.has(targetFile.path)) {
+    // A link inside the bundle still resolves as written unless a file moved.
+    if (!params.movedOutputPaths) {
+      return;
+    }
+
+    return buildMovedLink({
+      reference: link,
+      sourceOutputPath: params.movedOutputPaths.get(params.file.path) ?? params.file.path,
+      targetFile,
+      targetOutputPath: params.movedOutputPaths.get(targetFile.path) ?? targetFile.path
+    });
   }
 
   if (params.settings.danglingLinkAction === DanglingLinkAction.Remove) {

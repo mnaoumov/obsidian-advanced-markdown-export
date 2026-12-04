@@ -21,6 +21,26 @@ export enum ExportFormat {
 }
 
 /**
+ * Where each file of a Markdown bundle lands inside it. Stored by value.
+ */
+export enum ExportLayout {
+  /**
+   * Every file in one folder, the bundle itself.
+   */
+  Flat = 'Flat',
+
+  /**
+   * The vault's folders, minus the parent folders every exported file shares.
+   */
+  Trimmed = 'Trimmed',
+
+  /**
+   * Every file at its vault path - the plugin's original output.
+   */
+  VaultStructure = 'VaultStructure'
+}
+
+/**
  * The paper sizes Electron's `printToPDF` knows by name.
  */
 export enum PdfPageSize {
@@ -84,6 +104,17 @@ export class PluginSettings {
    * The format the tree modal starts on. The modal can switch it for one export.
    */
   public exportFormat: ExportFormat = ExportFormat.Markdown;
+
+  /**
+   * Where each file of a Markdown bundle lands. The tree modal can switch it for one export.
+   */
+  public exportLayout: ExportLayout = ExportLayout.VaultStructure;
+
+  /**
+   * The name each exported file takes, without its extension, as a pattern of `{{token}}`s. The default
+   * keeps every name as it is in the vault.
+   */
+  public fileNamePattern = '{{fileName}}';
 
   /**
    * Folders whose files are never offered as dependencies. Matched against the file's path.

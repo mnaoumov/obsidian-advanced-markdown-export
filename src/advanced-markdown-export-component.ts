@@ -44,6 +44,13 @@ import { renderNotes } from './document-export/note-renderer.ts';
 import { createExportDestination } from './export-destination/export-destination.ts';
 import { ExportForest } from './export-forest.ts';
 import { resolveAvailableExportFormat } from './export-formats.ts';
+import {
+  applyNamePattern,
+  findLinkingNote,
+  getFileNamingTokens,
+  getRootNamingTokens,
+  SIDECAR_EXTENSIONS
+} from './export-naming.ts';
 import { exportBundle } from './export-writer.ts';
 import { showExportTreeModal } from './modals/export-tree-modal.ts';
 import { ExportFormat } from './plugin-settings.ts';
@@ -66,6 +73,11 @@ interface AdvancedMarkdownExportComponentConstructorParams {
 interface AdvancedMarkdownExportComponentExportDocumentParams {
   readonly bundleName: string;
   readonly destination: ExportDestination;
+
+  /**
+   * The name the document file takes, without extension: the naming pattern applied to the root.
+   */
+  readonly fileName: string;
   readonly files: readonly TFile[];
   readonly format: ExportFormat.Epub | ExportFormat.Pdf;
 
@@ -183,7 +195,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
 
     const resolvedFile = await params.destination.resolveFile({
       app: this.app,
-      bundleName: params.bundleName,
+      bundleName: params.fileName,
       extension: isPdf ? 'pdf' : 'epub',
       formatName,
       settings: params.settings
@@ -233,7 +245,56 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
     this.pluginNoticeComponent.showNotice(message);
   }
 
+  /**
+   * Writes one attachment as a copy named by the pattern, without its note. A sidecar beside it - a
+   * detached signature - goes along under the same new name, so the pair is never split.
+   */
+  private async exportRenamedCopy(file: TFile): Promise<void> {
+    const settings = this.settingsProvider();
+    const linkingNote = findLinkingNote(this.app, file.path);
+    const fileName = applyNamePattern(
+      settings.fileNamePattern,
+      getFileNamingTokens(this.app, file, linkingNote && isNote(linkingNote) ? linkingNote : null),
+      new Date()
+    );
+    const destination = await createExportDestination();
+    const resolvedFile = await destination.resolveFile({
+      app: this.app,
+      bundleName: fileName,
+      extension: file.extension,
+      formatName: file.extension.toUpperCase(),
+      settings
+    });
+
+    if (!resolvedFile) {
+      return;
+    }
+
+    await resolvedFile.write(new Uint8Array(await this.app.vault.readBinary(file)));
+    const sidecars = SIDECAR_EXTENSIONS
+      .map((extension) => this.app.vault.getFileByPath(`${file.path}.${extension}`))
+      .filter((sidecar) => sidecar !== null);
+
+    for (const sidecar of sidecars) {
+      await resolvedFile.writeSidecar(sidecar.extension, new Uint8Array(await this.app.vault.readBinary(sidecar)));
+    }
+
+    const sidecarClause = sidecars.length === 0 ? '' : `, with ${sidecars.map((sidecar) => sidecar.name).join(', ')}`;
+    this.pluginNoticeComponent.showNotice(`Exported ${file.name} to ${resolvedFile.description}${sidecarClause}`);
+  }
+
   private handleFileMenu(menu: Menu, abstractFile: TAbstractFile): void {
+    if (abstractFile instanceof TFile && !isNote(abstractFile)) {
+      menu.addItem((item) => {
+        item
+          .setTitle('Export a renamed copy')
+          .setIcon('file-output')
+          .onClick(() => {
+            invokeAsyncSafely(() => this.exportRenamedCopy(abstractFile));
+          });
+      });
+    }
+
     if (!this.canStartExportFrom(abstractFile)) {
       return;
     }
@@ -278,8 +339,10 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
 
     const choice = await showExportTreeModal({
       app: this.app,
+      fileNamePattern: settings.fileNamePattern,
       forest,
-      initialFormat: resolveAvailableExportFormat(settings.exportFormat)
+      initialFormat: resolveAvailableExportFormat(settings.exportFormat),
+      initialLayout: settings.exportLayout
     });
 
     if (choice === null) {
@@ -293,6 +356,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       await this.exportDocument({
         bundleName,
         destination,
+        fileName: applyNamePattern(settings.fileNamePattern, getRootNamingTokens(this.app, roots), new Date()),
         files: choice.files,
         format: choice.format,
         rootNote: getRootNote(roots),
@@ -327,6 +391,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
         onProgress: ({ processed, total }) => {
           progressNotice.setContent(`Writing ${String(processed)} of ${formatCount(total, 'file')}...`);
         },
+        outputPaths: choice.outputPaths,
         settings,
         target: resolvedTarget.target
       });
