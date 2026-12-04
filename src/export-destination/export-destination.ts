@@ -42,6 +42,16 @@ export interface ResolvedExportFile {
    * @returns A {@link Promise} that resolves when the file is written.
    */
   readonly write: (data: Uint8Array) => Promise<void>;
+
+  /**
+   * Writes a sidecar beside the file - a detached signature - named after it, as `<file>.<extension>`, so
+   * the pair keeps one name.
+   *
+   * @param extension - The sidecar's extension, without the dot.
+   * @param data - The sidecar's bytes.
+   * @returns A {@link Promise} that resolves when the sidecar is written.
+   */
+  readonly writeSidecar: (extension: string, data: Uint8Array) => Promise<void>;
 }
 
 /**
@@ -64,7 +74,7 @@ export interface ResolvedExportTarget {
  */
 export interface ResolveExportFileParams extends ResolveExportTargetParams {
   /**
-   * The file's extension, without the dot.
+   * The file's extension, without the dot, or an empty string for a file that has none.
    */
   readonly extension: string;
 

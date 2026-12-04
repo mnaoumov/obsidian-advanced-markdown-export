@@ -43,10 +43,11 @@ export class MobileExportDestination implements ExportDestination {
       return null;
     }
 
-    const filePath = `${outputPath}.${params.extension}`;
+    const filePath = params.extension === '' ? outputPath : `${outputPath}.${params.extension}`;
     return {
       description: filePath,
-      write: (data: Uint8Array): Promise<void> => writeVaultFile(params.app, filePath, data)
+      write: (data: Uint8Array): Promise<void> => writeVaultFile(params.app, filePath, data),
+      writeSidecar: (extension: string, data: Uint8Array): Promise<void> => writeVaultFile(params.app, `${filePath}.${extension}`, data)
     };
   }
 

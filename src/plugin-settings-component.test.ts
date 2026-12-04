@@ -120,5 +120,13 @@ describe('PluginSettingsComponent', () => {
       const validator = getRegisteredValidators().find((candidate) => candidate.key === 'maxTraversalDepth');
       expect(validator?.validator(1)).toBeNull();
     });
+
+    it('should name the unknown tokens of a file name pattern, and accept the known ones', () => {
+      const validator = castTo<(value: string) => null | string>(
+        getRegisteredValidators().find((candidate) => candidate.key === 'fileNamePattern')?.validator
+      );
+      expect(validator('{{noteTitle}} - {{fileName}} {{date:YYYY}}')).toBeNull();
+      expect(validator('{{title}} {{folder}} {{title}}')).toBe('Unknown token: {{title}}, {{folder}}');
+    });
   });
 });

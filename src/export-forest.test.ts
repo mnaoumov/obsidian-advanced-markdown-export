@@ -615,6 +615,16 @@ describe('ExportForest', () => {
     });
   });
 
+  it('should name the note a file was first reached from, and none for a root or a stranger', async () => {
+    createExampleGraph();
+    const forest = createForest(['Example/A.md']);
+    await forest.expand(forest.getRootIds()[0] ?? '');
+
+    expect(forest.getReferrerPath('Example/Attachments/A1.png')).toBe('Example/A.md');
+    expect(forest.getReferrerPath('Example/A.md')).toBeNull();
+    expect(forest.getReferrerPath('Nowhere.md')).toBeNull();
+  });
+
   it('should throw for an unknown node id', () => {
     createExampleGraph();
     expect(() => createForest(['Example/A.md']).getNode('nope')).toThrow('Unknown node: nope');

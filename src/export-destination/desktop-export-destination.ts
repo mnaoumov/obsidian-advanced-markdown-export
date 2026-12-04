@@ -34,9 +34,7 @@ class DesktopFolderExportTarget implements ExportTarget {
   }
 
   public async writeFile(relativePath: string, data: Uint8Array): Promise<void> {
-    const path = join(this.bundleFolderPath, relativePath);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, data);
+    await writeFileCreatingFolder(join(this.bundleFolderPath, relativePath), data);
   }
 }
 
@@ -59,8 +57,8 @@ export class DesktopExportDestination implements ExportDestination {
   public async resolveFile(params: DesktopExportDestinationResolveFileParams): Promise<null | ResolvedExportFile> {
     // eslint-disable-next-line obsidian-dev-toolkit/prefer-active-window -- The Electron dialogs are reached through the main window, which always has `electron`.
     const result = await window.electron.remote.dialog.showSaveDialog({
-      defaultPath: `${params.bundleName}.${params.extension}`,
-      filters: [{ extensions: [params.extension], name: params.formatName }],
+      defaultPath: params.extension === '' ? params.bundleName : `${params.bundleName}.${params.extension}`,
+      filters: params.extension === '' ? [] : [{ extensions: [params.extension], name: params.formatName }],
       properties: ['showOverwriteConfirmation'],
       title: 'Choose where to write the export'
     });
@@ -72,10 +70,8 @@ export class DesktopExportDestination implements ExportDestination {
 
     return {
       description: filePath,
-      write: async (data: Uint8Array): Promise<void> => {
-        await mkdir(dirname(filePath), { recursive: true });
-        await writeFile(filePath, data);
-      }
+      write: (data: Uint8Array): Promise<void> => writeFileCreatingFolder(filePath, data),
+      writeSidecar: (extension: string, data: Uint8Array): Promise<void> => writeFileCreatingFolder(`${filePath}.${extension}`, data)
     };
   }
 
@@ -98,10 +94,7 @@ export class DesktopExportDestination implements ExportDestination {
       return {
         description: archivePath,
         target: new ZipExportTarget({
-          sink: async (archive: Uint8Array): Promise<void> => {
-            await mkdir(dirname(archivePath), { recursive: true });
-            await writeFile(archivePath, archive);
-          }
+          sink: (archive: Uint8Array): Promise<void> => writeFileCreatingFolder(archivePath, archive)
         })
       };
     }
@@ -111,4 +104,13 @@ export class DesktopExportDestination implements ExportDestination {
       target: new DesktopFolderExportTarget(bundlePath)
     };
   }
+}
+
+/**
+ * Writes one file, creating its folder first - every desktop write path does, because nothing checks that
+ * a chosen folder still exists.
+ */
+async function writeFileCreatingFolder(path: string, data: Uint8Array): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, data);
 }

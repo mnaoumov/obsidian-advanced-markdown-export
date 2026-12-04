@@ -131,6 +131,14 @@ describe('Export flow', () => {
     expect(result.exportedNoteContent).toContain('[[Example/B.md]]');
   }, TEST_TIMEOUT_IN_MILLISECONDS);
 
+  it('should write every file into one folder in the flat layout, its links following the files', async () => {
+    const result = await runExportScenario('Flat');
+
+    expect(result.exportedPaths).toEqual(['A.md', 'A1.png', 'B.md']);
+    expect(result.exportedNoteContent).toContain('![[A1.png]]');
+    expect(result.exportedNoteContent).toContain('[[B]]');
+  }, TEST_TIMEOUT_IN_MILLISECONDS);
+
   it('should write an EPUB with a chapter per note, the image packed and the link between them kept', async () => {
     const result = await runDocumentExportScenario('Epub', 'epub');
     const entries = unzipSync(Buffer.from(result.base64, 'base64'));
@@ -217,7 +225,9 @@ async function runDocumentExportScenario(format: string, extension: string): Pro
           noteBCheckbox.dispatchEvent(new Event('change'));
         }
 
-        const formatSelect = modalEl?.querySelector('select');
+        // Found by an option it offers, since the Layout dropdown sits above it.
+        const formatSelect = [...(modalEl?.querySelectorAll('select') ?? [])]
+          .find((select) => [...select.options].some((option) => option.value === formatValue));
         if (formatSelect) {
           formatSelect.value = formatValue;
           formatSelect.dispatchEvent(new Event('change'));
@@ -306,12 +316,19 @@ async function runEntryPointsScenario(): Promise<EntryPointsResult> {
   });
 }
 
-async function runExportScenario(): Promise<ExportResult> {
+/**
+ * Exports `A` with `B` ticked through the real menu and modal, and reads the bundle back.
+ *
+ * @param layout - The value to pick in the modal's Layout dropdown, or an empty string to keep the default.
+ * @returns What the tree showed and what landed on disk.
+ */
+async function runExportScenario(layout = ''): Promise<ExportResult> {
   const vaultPath = getTemporaryVault().path;
 
   return evalInObsidian({
     async callback({
       app,
+      layoutValue,
       lib: { waitUntil },
       menuItemTitle,
       obsidianModule,
@@ -389,21 +406,31 @@ async function runExportScenario(): Promise<ExportResult> {
           noteBCheckbox.dispatchEvent(new Event('change'));
         }
 
+        if (layoutValue) {
+          const layoutSelect = [...(modalEl?.querySelectorAll('select') ?? [])]
+            .find((select) => [...select.options].some((option) => option.value === layoutValue));
+          if (layoutSelect) {
+            layoutSelect.value = layoutValue;
+            layoutSelect.dispatchEvent(new Event('change'));
+          }
+        }
+
         const exportButton = [...(modalEl?.querySelectorAll('button') ?? [])]
           .find((button) => button.textContent === 'Export');
         exportButton?.click();
 
-        const exportedNotePath = `${exportFolderName}/A/Example/A.md`;
+        const exportedNotePath = layoutValue ? `${exportFolderName}/A/A.md` : `${exportFolderName}/A/Example/A.md`;
 
         /*
          * The completion notice, not the first file to land. `exportBundle` writes the chosen files one
          * after another and the notice is shown only once it has resolved, so waiting on a single file
          * lets the listing below race the ones still being written. That is exactly how this test used to
-         * lose `Example/B.md` - the last file of the three - on roughly one run in six.
+         * lose `Example/B.md` - the last file of the three - on roughly one run in six. The notice must
+         * also name this run's folder: the previous case's notice can still be on screen.
          */
         await waitUntil({
           message: 'the export never reported that it had finished',
-          predicate: () => [...document.querySelectorAll('.notice')].some((noticeEl) => noticeEl.textContent.includes('Exported ')),
+          predicate: () => [...document.querySelectorAll('.notice')].some((noticeEl) => noticeEl.textContent.includes('Exported ') && noticeEl.textContent.includes(exportFolderName)),
           timeoutInMilliseconds
         });
 
@@ -438,6 +465,7 @@ async function runExportScenario(): Promise<ExportResult> {
       }
     },
     input: {
+      layoutValue: layout,
       menuItemTitle: MENU_ITEM_TITLE,
       timeoutInMilliseconds: WAIT_TIMEOUT_IN_MILLISECONDS,
       vaultDirectoryPath: vaultPath

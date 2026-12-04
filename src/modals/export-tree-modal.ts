@@ -5,7 +5,9 @@ import type {
   TFile
 } from 'obsidian';
 
+import { isNote } from '@mnaoumov/obsidian-lib/file-system';
 import { showModal } from '@mnaoumov/obsidian-lib/modals/modal';
+import { prompt } from '@mnaoumov/obsidian-lib/modals/prompt';
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import { formatBytes } from '@mnaoumov/typescript-lib/bytes';
 import { basename } from '@mnaoumov/typescript-lib/path';
@@ -19,16 +21,28 @@ import type {
   ExportForest,
   NodeId
 } from '../export-forest.ts';
-import type { ExportFormat } from '../plugin-settings.ts';
+import type {
+  ExportPathPlan,
+  NamingFile
+} from '../export-naming.ts';
+import type { ExportLayout } from '../plugin-settings.ts';
 
 import { DependencyKind } from '../dependency-resolver.ts';
 import {
   getAvailableExportFormatOptions,
-  parseExportFormat
+  getExportLayoutOptions,
+  parseExportFormat,
+  parseExportLayout
 } from '../export-formats.ts';
+import {
+  getFileNamingTokens,
+  planExportPaths,
+  splitExportPath
+} from '../export-naming.ts';
+import { ExportFormat } from '../plugin-settings.ts';
 
 /**
- * What the user accepted: the files, and the format to write them in.
+ * What the user accepted: the files, the format to write them in, and where each one lands.
  */
 export interface ExportChoice {
   /**
@@ -40,6 +54,11 @@ export interface ExportChoice {
    * The format to export them in.
    */
   readonly format: ExportFormat;
+
+  /**
+   * The path each file takes inside a Markdown bundle, keyed by vault path.
+   */
+  readonly outputPaths: ReadonlyMap<string, string>;
 }
 
 /**
@@ -52,6 +71,11 @@ export interface ShowExportTreeModalParams {
   readonly app: App;
 
   /**
+   * The pattern outgoing file names are made from.
+   */
+  readonly fileNamePattern: string;
+
+  /**
    * The selection model the tree edits in place.
    */
   readonly forest: ExportForest;
@@ -60,6 +84,11 @@ export interface ShowExportTreeModalParams {
    * The format the dropdown starts on. Must be one this platform can produce.
    */
   readonly initialFormat: ExportFormat;
+
+  /**
+   * The layout the dropdown starts on.
+   */
+  readonly initialLayout: ExportLayout;
 }
 
 interface ExportTreeModalConstructorParams extends ShowExportTreeModalParams {
@@ -77,6 +106,17 @@ interface RenderedRow {
    */
   // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- Rendering replaces the child rows when a subtree changes.
   childRows: [NodeId, RenderedRow][];
+  /**
+   * Shows where the file lands in the bundle, on a row that owns a file; `null` on any other row.
+   */
+  readonly outputEl: HTMLElement | null;
+
+  readonly path: string;
+
+  /**
+   * The button that renames the outgoing file, on a row that owns a file; `null` on any other row.
+   */
+  readonly renameEl: HTMLElement | null;
   readonly selfEl: HTMLElement;
 }
 
@@ -94,9 +134,18 @@ const KIND_ICONS: Record<DependencyKind, string> = {
  */
 class ExportTreeModal extends Modal {
   private exportButton: ButtonComponent | null = null;
+  private readonly fileNamePattern: string;
   private readonly forest: ExportForest;
   private format: ExportFormat;
   private hasAccepted = false;
+  private layout: ExportLayout;
+  private layoutSettingEl: HTMLElement | null = null;
+
+  /**
+   * The names the user typed for single files, without extension, keyed by vault path.
+   */
+  private readonly nameOverrides = new Map<string, string>();
+  private plan: ExportPathPlan = new Map();
   private readonly promiseResolve: PromiseResolve<ExportChoice | null>;
   private readonly rowsById = new Map<NodeId, RenderedRow>();
   private readonly summaryEl: HTMLElement;
@@ -104,8 +153,10 @@ class ExportTreeModal extends Modal {
 
   public constructor(params: ExportTreeModalConstructorParams) {
     super(params.app);
+    this.fileNamePattern = params.fileNamePattern;
     this.forest = params.forest;
     this.format = params.initialFormat;
+    this.layout = params.initialLayout;
     this.promiseResolve = params.promiseResolve;
 
     /*
@@ -116,12 +167,24 @@ class ExportTreeModal extends Modal {
     this.summaryEl = this.contentEl.createDiv({ cls: 'advanced-markdown-export-summary' });
     this.renderToolbar();
     this.treeEl = this.contentEl.createDiv({ cls: 'advanced-markdown-export-tree' });
+    this.renderLayout();
     this.renderFooter();
   }
 
   public override onClose(): void {
     super.onClose();
-    this.promiseResolve(this.hasAccepted ? { files: this.forest.getExportFiles(), format: this.format } : null);
+
+    if (!this.hasAccepted) {
+      this.promiseResolve(null);
+      return;
+    }
+
+    const plan = this.computePlan();
+    this.promiseResolve({
+      files: this.forest.getExportFiles(),
+      format: this.format,
+      outputPaths: new Map([...plan].map(([path, planned]) => [path, planned.outputPath]))
+    });
   }
 
   public override onOpen(): void {
@@ -136,6 +199,32 @@ class ExportTreeModal extends Modal {
   }
 
   /**
+   * Where each checked file would land, read fresh off the forest, the layout and the typed names.
+   */
+  private computePlan(): ExportPathPlan {
+    const files = this.forest.getExportFiles();
+    const namingFiles = files.map((file): NamingFile => {
+      const referrerPath = this.forest.getReferrerPath(file.path);
+      const referrer = referrerPath === null ? null : this.app.vault.getFileByPath(referrerPath);
+      const tokens = getFileNamingTokens(this.app, file, referrer && isNote(referrer) ? referrer : null);
+      return {
+        noteFileName: tokens.noteFileName,
+        noteTitle: tokens.noteTitle,
+        path: file.path
+      };
+    });
+
+    return planExportPaths({
+      files: namingFiles,
+      layout: this.layout,
+      now: new Date(),
+      overrides: this.nameOverrides,
+      pattern: this.fileNamePattern,
+      rootFolderName: this.app.vault.getName()
+    });
+  }
+
+  /**
    * Forgets a row and everything drawn beneath it, so the index never holds rows whose elements have been
    * thrown away.
    */
@@ -145,6 +234,37 @@ class ExportTreeModal extends Modal {
     }
 
     this.rowsById.delete(nodeId);
+  }
+
+  /**
+   * Asks for the outgoing name of one file, without its extension, so the type and a sidecar's pairing
+   * stay as they are. An empty answer puts the pattern's name back.
+   */
+  private async renameOutput(path: string): Promise<void> {
+    const planned = this.plan.get(path);
+
+    if (!planned) {
+      return;
+    }
+
+    const name = await prompt({
+      app: this.app,
+      defaultValue: splitExportPath(planned.outputPath).stem,
+      placeholder: 'Name without extension',
+      title: `Export ${basename(path)} as`
+    });
+
+    if (name === null) {
+      return;
+    }
+
+    if (name.trim() === '') {
+      this.nameOverrides.delete(path);
+    } else {
+      this.nameOverrides.set(path, name);
+    }
+
+    this.syncState();
   }
 
   /**
@@ -175,11 +295,13 @@ class ExportTreeModal extends Modal {
     new Setting(this.contentEl)
       .setName('Format')
       .addDropdown((dropdown) => {
+        dropdown.selectEl.addClass('advanced-markdown-export-format');
         dropdown
           .addOptions(Object.fromEntries(getAvailableExportFormatOptions()))
           .setValue(this.format)
           .onChange((value) => {
             this.format = parseExportFormat(value);
+            this.syncState();
           });
       })
       .addButton((button) => {
@@ -198,6 +320,26 @@ class ExportTreeModal extends Modal {
             this.close();
           });
       });
+  }
+
+  /**
+   * The layout only shapes a Markdown bundle, so the row is hidden while EPUB or PDF is picked.
+   */
+  private renderLayout(): void {
+    const setting = new Setting(this.contentEl)
+      .setName('Layout')
+      .setDesc('Where the files land inside the bundle.')
+      .addDropdown((dropdown) => {
+        dropdown.selectEl.addClass('advanced-markdown-export-layout');
+        dropdown
+          .addOptions(Object.fromEntries(getExportLayoutOptions()))
+          .setValue(this.layout)
+          .onChange((value) => {
+            this.layout = parseExportLayout(value);
+            this.syncState();
+          });
+      });
+    this.layoutSettingEl = setting.settingEl;
   }
 
   private renderNode(parentEl: HTMLElement, nodeId: NodeId): RenderedRow {
@@ -245,6 +387,10 @@ class ExportTreeModal extends Modal {
       text: node.path
     });
 
+    // Only the row that owns a file says where it lands; a repeat would only say the same thing again.
+    const isOwnsFile = isOwner && node.file !== null;
+    const outputEl = isOwnsFile ? innerEl.createSpan({ cls: 'advanced-markdown-export-output-path' }) : null;
+
     if (node.isBacklink) {
       innerEl.createSpan({
         cls: 'advanced-markdown-export-backlink-badge',
@@ -252,6 +398,19 @@ class ExportTreeModal extends Modal {
       });
       selfEl.addClass('advanced-markdown-export-backlink');
       selfEl.setAttr('title', 'This note links to the row above it. Tick it to include it.');
+    }
+
+    let renameEl: HTMLElement | null = null;
+
+    if (isOwnsFile) {
+      renameEl = selfEl.createDiv({
+        attr: { 'aria-label': 'Rename the exported copy' },
+        cls: 'clickable-icon advanced-markdown-export-rename'
+      });
+      setIcon(renameEl, 'pencil');
+      renameEl.addEventListener('click', () => {
+        invokeAsyncSafely(() => this.renameOutput(node.path));
+      });
     }
 
     if (node.file) {
@@ -281,6 +440,9 @@ class ExportTreeModal extends Modal {
       checkbox,
       childrenEl,
       childRows: [],
+      outputEl,
+      path: node.path,
+      renameEl,
       selfEl
     };
     this.rowsById.set(nodeId, row);
@@ -385,12 +547,42 @@ class ExportTreeModal extends Modal {
   }
 
   /**
+   * Shows on one row where its file lands, when that is not its vault path, and marks a name clash. A
+   * sidecar follows its pair, so it has nothing to rename.
+   */
+  private syncOutput(row: RenderedRow): void {
+    if (!row.outputEl || !row.renameEl) {
+      return;
+    }
+
+    const planned = this.plan.get(row.path);
+    const isMoved = planned !== undefined && planned.outputPath !== row.path;
+    row.outputEl.setText(isMoved ? `→ ${planned.outputPath}` : '');
+    row.outputEl.toggle(isMoved);
+    row.renameEl.toggle(planned?.sidecarOfPath === null);
+    row.selfEl.toggleClass('advanced-markdown-export-clash', planned?.isClash ?? false);
+
+    if (planned?.isClash) {
+      row.outputEl.setAttr('title', 'Another file has the same name, so this one carries its folder names or a number.');
+    } else if (planned?.sidecarOfPath) {
+      row.outputEl.setAttr('title', `Named after ${planned.sidecarOfPath}, which it signs.`);
+    } else {
+      row.outputEl.removeAttribute('title');
+    }
+  }
+
+  /**
    * Pushes the forest's state back onto every rendered row plus the summary, so a repeat always shows
    * what its owner shows.
    */
   private syncState(): void {
+    const isBundle = this.format === ExportFormat.Markdown;
+    this.plan = isBundle ? this.computePlan() : new Map();
+    this.layoutSettingEl?.toggle(isBundle);
+
     for (const [nodeId, row] of this.rowsById) {
       row.checkbox.checked = this.forest.isChecked(nodeId);
+      this.syncOutput(row);
     }
 
     const totals = this.forest.getTotals();

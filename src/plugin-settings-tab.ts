@@ -4,7 +4,10 @@ import { PluginSettingsTabBase } from '@mnaoumov/obsidian-lib/plugin/plugin-sett
 
 import type { PluginSettings } from './plugin-settings.ts';
 
-import { getExportFormatOptions } from './export-formats.ts';
+import {
+  getExportFormatOptions,
+  getExportLayoutOptions
+} from './export-formats.ts';
 import {
   DanglingLinkAction,
   PdfPageSize
@@ -35,6 +38,25 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
           setting.addTypedDropdown((typedDropdown) => {
             typedDropdown.addOptions(getExportFormatOptions());
             this.bind({ propertyName: 'exportFormat', valueComponent: typedDropdown });
+          });
+        }
+      }),
+      this.settingEx({
+        desc: 'Where the files land inside a Markdown bundle. You can still switch it in the export dialog for one export.',
+        name: 'Layout',
+        render: (setting) => {
+          setting.addTypedDropdown((typedDropdown) => {
+            typedDropdown.addOptions(getExportLayoutOptions());
+            this.bind({ propertyName: 'exportLayout', valueComponent: typedDropdown });
+          });
+        }
+      }),
+      this.settingEx({
+        desc: 'The name each exported file takes, without its extension. Tokens: {{fileName}}, {{folderName}}, {{noteFileName}}, {{noteTitle}} and {{date:YYYY-MM-DD}}. It also names an EPUB or PDF, and a copy made with Export a renamed copy.',
+        name: 'File name pattern',
+        render: (setting) => {
+          setting.addText((text) => {
+            this.bind({ propertyName: 'fileNamePattern', valueComponent: text });
           });
         }
       }),

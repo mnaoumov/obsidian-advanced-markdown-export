@@ -134,6 +134,22 @@ describe('MobileExportDestination', () => {
       expect(app.vault.getFileByPath('Exports/New/A.epub')).not.toBeNull();
     });
 
+    it('should write a sidecar beside the file, and leave a file with no extension bare', async () => {
+      settings.outputFolderPath = 'Exports';
+      const resolved = await destination.resolveFile({
+        app: app.asOriginalType__(),
+        bundleName: 'README',
+        extension: '',
+        formatName: '',
+        settings
+      });
+      await resolved?.write(new Uint8Array([1]));
+      await resolved?.writeSidecar('sig', new Uint8Array([2]));
+
+      expect(resolved?.description).toBe('Exports/README');
+      expect(app.vault.getFileByPath('Exports/README.sig')).not.toBeNull();
+    });
+
     it('should back out when the prompt is cancelled', async () => {
       vi.mocked(prompt).mockResolvedValue(null);
 

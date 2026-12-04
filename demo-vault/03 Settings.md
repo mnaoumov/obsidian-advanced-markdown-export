@@ -28,6 +28,10 @@ Open **Settings -> Community plugins -> `Advanced Markdown Export`**. Each optio
 
 - `exportFormat`
   - the format the export dialog starts on: `Markdown` (the bundle), `Epub` or `Pdf`. You can still switch it in the dialog for one export. `Pdf` is desktop only; on a phone the dialog starts on `Markdown` instead.
+- `exportLayout`
+  - where the files of a Markdown bundle land: `VaultStructure` (every file at its vault path, the default), `Trimmed` (the parent folders all files share are left out) or `Flat` (every file in one folder). You can still switch it in the dialog for one export. See [01 Exporting](<./01 Exporting.md>).
+- `fileNamePattern`
+  - the name each exported file takes, without its extension. `{{fileName}}` by default, which keeps every name. The tokens are `{{fileName}}`, `{{folderName}}`, `{{noteFileName}}`, `{{noteTitle}}` and `{{date:<format>}}`. It also names an EPUB or a PDF, and the file that **Export a renamed copy** writes. A token the plugin does not know is refused when you type it.
 - `pdfPageSize`
   - the paper size of a PDF export: `A3`, `A4`, `A5`, `Legal`, `Letter` or `Tabloid`. `Letter` by default, as Obsidian's own **Export to PDF**.
 - `outputFolderPath`

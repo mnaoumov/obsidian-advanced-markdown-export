@@ -4,6 +4,7 @@ import type { GenericObject } from '@mnaoumov/typescript-lib/type-guards';
 
 import { PluginSettingsComponentBase } from '@mnaoumov/obsidian-lib/components/plugin-settings-component';
 
+import { findUnknownTokens } from './export-naming.ts';
 import {
   DanglingLinkAction,
   PluginSettings
@@ -50,5 +51,9 @@ export class PluginSettingsComponent extends PluginSettingsComponentBase<PluginS
   protected override registerValidators(): void {
     super.registerValidators();
     this.registerValidator('maxTraversalDepth', (value): null | string => (value < 1 ? 'The traversal cap must be at least 1' : null));
+    this.registerValidator('fileNamePattern', (value): null | string => {
+      const unknownTokens = findUnknownTokens(value);
+      return unknownTokens.length === 0 ? null : `Unknown token: ${unknownTokens.map((token) => `{{${token}}}`).join(', ')}`;
+    });
   }
 }

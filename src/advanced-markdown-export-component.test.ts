@@ -49,12 +49,19 @@ import { createExportDestination } from './export-destination/export-destination
 import { showExportTreeModal } from './modals/export-tree-modal.ts';
 import {
   ExportFormat,
+  ExportLayout,
   PdfPageSize,
   PluginSettings
 } from './plugin-settings.ts';
 
 const MACROTASK_TURNS_TO_SETTLE_EXPORT = 3;
 const MENU_ITEM_TITLE = 'Export with dependencies';
+
+interface AcceptModalOptions {
+  readonly format?: ExportFormat;
+  readonly outputPaths?: ReadonlyMap<string, string>;
+}
+const RENAMED_COPY_TITLE = 'Export a renamed copy';
 
 /*
  * The modal and the destination are the two points where the flow waits for a human. Everything between
@@ -120,6 +127,10 @@ describe('AdvancedMarkdownExportComponent', () => {
       description: 'Book',
       write: (data) => {
         writtenFiles.set('Book', data);
+        return noopAsync();
+      },
+      writeSidecar: (extension, data) => {
+        writtenFiles.set(`Book.${extension}`, data);
         return noopAsync();
       }
     });
@@ -202,11 +213,12 @@ describe('AdvancedMarkdownExportComponent', () => {
    * The modal is mocked, so accepting means resolving with what the real one would have: the export set
    * read off the forest it was handed.
    */
-  function acceptModal(format = ExportFormat.Markdown): void {
+  function acceptModal({ format = ExportFormat.Markdown, outputPaths = new Map<string, string>() }: AcceptModalOptions = {}): void {
     vi.mocked(showExportTreeModal).mockImplementation((params) =>
       Promise.resolve({
         files: params.forest.getExportFiles(),
-        format
+        format,
+        outputPaths
       })
     );
   }
@@ -255,11 +267,57 @@ describe('AdvancedMarkdownExportComponent', () => {
    * A bare attachment has no links to walk, so offering the command on one would promise a dependency
    * tree that could only ever hold the image itself.
    */
-  it('should not offer the menu item for a bare attachment', () => {
+  it('should not offer the dependency export for a bare attachment, only a renamed copy', () => {
     createComponent();
     const menu = createMenu();
     fileMenuHandlers[0]?.(castTo<MenuOriginal>(menu), createNote('A1.png'), 'file-explorer');
-    expect(menu.menuItems__).toHaveLength(0);
+    expect(getMenuItemTitles(menu)).toEqual([RENAMED_COPY_TITLE]);
+  });
+
+  describe('the renamed copy of one attachment', () => {
+    async function exportCopyOf(path: string): Promise<void> {
+      createComponent();
+      const menu = createMenu();
+      const file = app.vault.getFileByPath(path);
+      fileMenuHandlers[0]?.(castTo<MenuOriginal>(menu), castTo<TAbstractFileOriginal>(file?.asOriginalType__()), 'file-explorer');
+      menu.menuItems__[0]?.onClick__?.(castTo<MouseEvent>({}));
+      await flushExport();
+    }
+
+    it('should name the copy by the pattern, after the note that links to it, and write its bytes', async () => {
+      settings.fileNamePattern = '{{noteTitle}} - {{fileName}}';
+      app.vault.createFolderSync__('Docs');
+      await app.vault.createBinary('Docs/Scan.pdf', new Uint8Array([1, 2]).buffer);
+      app.vault.createSync__('Passport.md', '---\ntitle: Passport renewal\n---\n![[Docs/Scan.pdf]]');
+      await flushExport();
+
+      await exportCopyOf('Docs/Scan.pdf');
+
+      expect(vi.mocked(resolveFileMock).mock.calls[0]?.[0]).toMatchObject({ bundleName: 'Passport renewal - Scan', extension: 'pdf', formatName: 'PDF' });
+      expect(writtenFiles.get('Book')).toEqual(new Uint8Array([1, 2]));
+      expect(showNoticeMock).toHaveBeenCalledWith('Exported Scan.pdf to Book');
+    });
+
+    it('should take its sidecar signature along under the same new name', async () => {
+      await app.vault.createBinary('Scan.pdf', new Uint8Array([1]).buffer);
+      await app.vault.createBinary('Scan.pdf.p7s', new Uint8Array([9]).buffer);
+
+      await exportCopyOf('Scan.pdf');
+
+      expect(vi.mocked(resolveFileMock).mock.calls[0]?.[0].bundleName).toBe('Scan');
+      expect(writtenFiles.get('Book.p7s')).toEqual(new Uint8Array([9]));
+      expect(showNoticeMock).toHaveBeenCalledWith('Exported Scan.pdf to Book, with Scan.pdf.p7s');
+    });
+
+    it('should write nothing when the save dialog is cancelled', async () => {
+      await app.vault.createBinary('Scan.pdf', new Uint8Array([1]).buffer);
+      vi.mocked(resolveFileMock).mockResolvedValue(null);
+
+      await exportCopyOf('Scan.pdf');
+
+      expect(writtenFiles.size).toBe(0);
+      expect(showNoticeMock).not.toHaveBeenCalled();
+    });
   });
 
   it('should offer a single menu item for a multi-selection', () => {
@@ -370,6 +428,16 @@ describe('AdvancedMarkdownExportComponent', () => {
 
       expect([...writtenFiles.keys()]).toEqual(['A.md']);
       expect(showNoticeMock).toHaveBeenCalledWith('Exported 1 file to Bundle');
+    });
+
+    it('should hand the modal the layout and the pattern, and write each file where the modal planned it', async () => {
+      settings.exportLayout = ExportLayout.Flat;
+      settings.fileNamePattern = '{{fileName}} copy';
+      acceptModal({ outputPaths: new Map([['A.md', 'A copy.md']]) });
+      await startExportOfA();
+
+      expect(vi.mocked(showExportTreeModal).mock.calls[0]?.[0]).toMatchObject({ fileNamePattern: '{{fileName}} copy', initialLayout: ExportLayout.Flat });
+      expect([...writtenFiles.keys()]).toEqual(['A copy.md']);
     });
 
     it('should name the bundle after a single note root, without its extension', async () => {
@@ -552,7 +620,7 @@ describe('AdvancedMarkdownExportComponent', () => {
     });
 
     it('should write an EPUB whose links point at chapter files', async () => {
-      acceptModal(ExportFormat.Epub);
+      acceptModal({ format: ExportFormat.Epub });
       await startExportOfA();
 
       expect(vi.mocked(resolveFileMock).mock.calls[0]?.[0]).toMatchObject({ bundleName: 'A', extension: 'epub', formatName: 'EPUB' });
@@ -565,7 +633,7 @@ describe('AdvancedMarkdownExportComponent', () => {
     });
 
     it('should report each rendered note in the progress notice', async () => {
-      acceptModal(ExportFormat.Epub);
+      acceptModal({ format: ExportFormat.Epub });
       vi.mocked(renderNotes).mockImplementation((params) => {
         params.onProgress?.({ processed: 1, total: 1 });
         return Promise.resolve({ dispose: disposeMock, isCancelled: false, notes: [] });
@@ -577,7 +645,7 @@ describe('AdvancedMarkdownExportComponent', () => {
     });
 
     it('should write no document when the rendering was cancelled, and say so', async () => {
-      acceptModal(ExportFormat.Epub);
+      acceptModal({ format: ExportFormat.Epub });
       vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: true, notes: [] });
       await startExportOfA();
 
@@ -588,7 +656,7 @@ describe('AdvancedMarkdownExportComponent', () => {
     });
 
     it('should write no document when Cancel is pressed while it is built', async () => {
-      acceptModal(ExportFormat.Pdf);
+      acceptModal({ format: ExportFormat.Pdf });
       vi.mocked(printNotesToPdf).mockImplementation(() => {
         progressAbortControllers[0]?.abort();
         return Promise.resolve(new Uint8Array([2]));
@@ -600,14 +668,14 @@ describe('AdvancedMarkdownExportComponent', () => {
     });
 
     it('should take the book metadata from the properties of the note the export started from', async () => {
-      acceptModal(ExportFormat.Epub);
+      acceptModal({ format: ExportFormat.Epub });
       await startExportOfA('---\ntitle: The Book\nauthor: Ann\n---\n# A');
 
       expect(vi.mocked(buildEpubFromNotes).mock.calls[0]?.[0].metadata).toMatchObject({ authors: ['Ann'], title: 'The Book' });
     });
 
     it('should not take the book metadata from a note inside a folder root or a multi-selection', async () => {
-      acceptModal(ExportFormat.Epub);
+      acceptModal({ format: ExportFormat.Epub });
       createComponent();
       app.vault.createFolderSync__('Example');
       app.vault.createSync__('Example/A.md', '---\ntitle: Ignored\n---\n# A');
@@ -630,8 +698,17 @@ describe('AdvancedMarkdownExportComponent', () => {
       expect(vi.mocked(buildEpubFromNotes).mock.calls.map((call) => call[0].metadata.title)).toEqual(['Example', 'Export']);
     });
 
+    it('should name the document file by the pattern, but keep the book title the root\'s name', async () => {
+      acceptModal({ format: ExportFormat.Epub });
+      settings.fileNamePattern = '{{fileName}} {{date:YYYY}}';
+      await startExportOfA();
+
+      expect(vi.mocked(resolveFileMock).mock.calls[0]?.[0].bundleName).toBe(`A ${String(new Date().getFullYear())}`);
+      expect(vi.mocked(buildEpubFromNotes).mock.calls[0]?.[0].metadata.title).toBe('A');
+    });
+
     it('should write a PDF on the configured page size, its links pointing inside the document', async () => {
-      acceptModal(ExportFormat.Pdf);
+      acceptModal({ format: ExportFormat.Pdf });
       settings.pdfPageSize = PdfPageSize.A4;
       await startExportOfA();
 
@@ -643,7 +720,7 @@ describe('AdvancedMarkdownExportComponent', () => {
     });
 
     it('should say so when no note is checked', async () => {
-      vi.mocked(showExportTreeModal).mockResolvedValue({ files: [], format: ExportFormat.Epub });
+      vi.mocked(showExportTreeModal).mockResolvedValue({ files: [], format: ExportFormat.Epub, outputPaths: new Map() });
       await startExportOfA();
 
       expect(resolveFileMock).not.toHaveBeenCalled();
@@ -651,7 +728,7 @@ describe('AdvancedMarkdownExportComponent', () => {
     });
 
     it('should render nothing when the save dialog is cancelled', async () => {
-      acceptModal(ExportFormat.Epub);
+      acceptModal({ format: ExportFormat.Epub });
       vi.mocked(resolveFileMock).mockResolvedValue(null);
       await startExportOfA();
 

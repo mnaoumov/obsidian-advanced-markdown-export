@@ -36,6 +36,8 @@ interface BindOptionsExtension {
 const EXPECTED_BOUND_KEYS: (keyof PluginSettings)[] = [
   'danglingLinkAction',
   'exportFormat',
+  'exportLayout',
+  'fileNamePattern',
   'ignoredFolders',
   'ignoredTags',
   'maxTraversalDepth',

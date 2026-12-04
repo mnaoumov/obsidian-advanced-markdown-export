@@ -557,10 +557,10 @@ async function selectFormat(format: string): Promise<void> {
   await pollInObsidian({
     input: { format, treeModalSelector: TREE_MODAL_SELECTOR },
     poll({ treeModalSelector }): string {
-      return document.querySelector(treeModalSelector)?.querySelector('select')?.value ?? '';
+      return document.querySelector(treeModalSelector)?.querySelector<HTMLSelectElement>('select.advanced-markdown-export-format')?.value ?? '';
     },
     start({ format: formatValue, treeModalSelector }): void {
-      const formatSelectEl = document.querySelector(treeModalSelector)?.querySelector('select');
+      const formatSelectEl = document.querySelector(treeModalSelector)?.querySelector<HTMLSelectElement>('select.advanced-markdown-export-format');
       if (!formatSelectEl) {
         throw new Error('The export tree has no Format dropdown.');
       }

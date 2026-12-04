@@ -170,6 +170,25 @@ describe('DesktopExportDestination', () => {
       expect(await readFile(join(outputDirectoryPath, 'Nested', 'A.pdf'))).toEqual(Buffer.from([37, 80]));
     });
 
+    it('should write a sidecar beside the file under the same name', async () => {
+      const resolved = await resolveFile();
+      await resolved?.writeSidecar('p7s', new Uint8Array([9]));
+
+      expect(await readFile(join(outputDirectoryPath, 'Nested', 'A.pdf.p7s'))).toEqual(Buffer.from([9]));
+    });
+
+    it('should offer a file with no extension under its bare name, with no type filter', async () => {
+      await destination.resolveFile({
+        app: app.asOriginalType__(),
+        bundleName: 'README',
+        extension: '',
+        formatName: '',
+        settings
+      });
+
+      expect(showSaveDialogMock).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'README', filters: [] }));
+    });
+
     it('should back out when the save dialog is cancelled or names no file', async () => {
       showSaveDialogMock.mockResolvedValue({ canceled: true, filePath: '' } satisfies ElectronSaveDialogReturnValue);
       expect(await resolveFile()).toBeNull();

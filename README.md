@@ -69,7 +69,9 @@ A copy of the vault ships with every release. You can access it via any of the f
 
 **A running total, before you commit to it.** The dialog keeps a live file count and total size above the tree, so "is this export getting huge?" is answered while you are still ticking rather than after the bundle is written.
 
-**Links that survive the trip.** The bundle keeps its vault-relative structure, so links between included files still resolve after extraction and two files with the same name cannot collide. Links to files you left out are handled by a policy you choose rather than silently breaking.
+**Links that survive the trip.** By default the bundle keeps its vault-relative structure, so links between included files still resolve after extraction. Links to files you left out are handled by a policy you choose rather than silently breaking.
+
+**Names that carry their context.** A copy that leaves the vault leaves its folder and its note behind, so it can take them along in its name. Set a **File name pattern** such as `{{noteTitle}} - {{fileName}}`, and `Scan.pdf` from a note titled `Passport renewal` travels as `Passport renewal - Scan.pdf`. Pick a **Layout**: the vault's folders, the vault's folders minus the parents every file shares, or one flat folder. The tree shows each file's outgoing name and lets you rename any one of them. When two names meet in one folder, both get their folder names in front, and the rows are marked. Links between exported files are rewritten to follow, a signature such as `Scan.pdf.p7s` keeps its file's new name, and the vault itself never changes.
 
 ## Usage
 
@@ -78,6 +80,7 @@ A copy of the vault ships with every release. You can access it via any of the f
 - Select several files, right-click → **Export with dependencies**.
 - Command palette → **Export active note with its dependencies**.
 - Command palette → **Export the whole vault**.
+- Right-click an attachment → **Export a renamed copy**, which writes that one file, named by the pattern, without its note.
 
 On the desktop, **Export** opens a system directory picker, so the bundle can land anywhere — including outside your vault. On mobile there is no such picker, so it goes to a vault-relative folder instead. Either way, turning on **Create a ZIP archive** gives you a single `.zip` rather than a folder.
 
