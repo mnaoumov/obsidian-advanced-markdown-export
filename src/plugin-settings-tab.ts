@@ -153,6 +153,15 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
+        desc: 'After each export, add a line under ## Export log at the end of the note you exported: when, as what, which files and who it was for. The export dialog then asks who it is for. Not added for a folder or the whole vault.',
+        name: 'Log exports in the note',
+        render: (setting) => {
+          setting.addToggle((toggle) => {
+            this.bind({ propertyName: 'shouldLogExports', valueComponent: toggle });
+          });
+        }
+      }),
+      this.settingEx({
         desc: 'Also offer the notes that link to a note, beside the ones it links to. They arrive unchecked; tick one to include it.',
         name: 'Offer backlinks',
         render: (setting) => {
@@ -176,6 +185,15 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         render: (setting) => {
           setting.addToggle((toggle) => {
             this.bind({ propertyName: 'shouldTreatEmbedsAsAttachments', valueComponent: toggle });
+          });
+        }
+      }),
+      this.settingEx({
+        desc: 'Add a README.md at the top of a Markdown bundle that lists each file and says what it is, so the reader can tell the notes from what came along with them.',
+        name: 'Write a README into the bundle',
+        render: (setting) => {
+          setting.addToggle((toggle) => {
+            this.bind({ propertyName: 'shouldWriteContextReadme', valueComponent: toggle });
           });
         }
       })

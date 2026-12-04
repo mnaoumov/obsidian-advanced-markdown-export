@@ -102,6 +102,14 @@ Turn on **Render plugin code blocks** and each such block is replaced in the exp
 
 It is off by default, because a recipient who has the plugin may want the live query rather than a snapshot. Only blocks at the start of a line are rendered: a query inside a list, a quote or a callout stays as written. A block whose plugin is not installed, or that renders nothing, also stays as written.
 
+### Telling the reader what they got
+
+Three extras help when the export goes to someone else:
+
+1. **Write a README into the bundle** adds a `README.md` at the bundle's top. It links every file and says what it is: a note you picked, or a file that came along with one, and which one. It is written last, and not at all when you cancel, so it never lists a file that is missing.
+2. **Copy message text**, next to **Export** in the dialog, copies a short description of the export as it stands: what it holds, how big it is and the notes in it, plus a pointer to the README when one is written. Paste it into the e-mail the export travels with.
+3. **Log exports in the note** adds a line under `## Export log` at the end of the note you exported, such as `- 2026-12-04 09:05: exported as a ZIP archive with 3 files (A.md, B.md, map.png), sent to Ann`. The plugin cannot know who the export is for, so the dialog shows a **Sent to** field while this setting is on. The file names are plain text, not links, so the log never adds dependencies to the next export. A folder or whole-vault export logs nothing.
+
 ## One document instead of a bundle: EPUB and PDF
 
 The **Format** dropdown under the tree decides what the selection becomes. **Markdown files** is the bundle described above. The other two turn the checked notes into a single document, rendered the way Reading view shows them:

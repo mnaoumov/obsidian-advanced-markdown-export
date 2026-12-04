@@ -38,6 +38,10 @@ Open **Settings -> Community plugins -> `Advanced Markdown Export`**. Each optio
   - the vault-relative folder bundles and EPUB books are written to **on mobile**, where there is no system directory picker. Leave it empty to be asked to name one each time. On the desktop it is not read at all: choosing Export opens a directory picker, so the bundle can land anywhere, including outside the vault.
 - `shouldCreateZip`
   - compress the bundle into a single `.zip` instead of writing a folder.
+- `shouldWriteContextReadme`
+  - add a `README.md` at the top of a Markdown bundle that links each file and says what it is: a note you picked, or a file that came along with one. Off by default. If the bundle already has a `README.md` at its top, the plugin's one is called `README (export).md`.
+- `shouldLogExports`
+  - after an export, add a line under `## Export log` at the end of the note you exported: when, as what, which files and who it was for. The export dialog then shows a **Sent to** field for that last part. Off by default, because it changes the note. A folder or whole-vault export logs nothing, and a cancelled export logs nothing. The line is written after the export, so the exported copy never carries it.
 - `shouldRenderPluginCodeBlocks`
   - replace each plugin code block, such as a `Dataview` or `Tasks` query, with what it renders, converted to markdown. Off by default: a recipient who has the plugin may want the live query.
 - `renderedCodeBlockLanguages`

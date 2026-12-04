@@ -29,6 +29,12 @@ import type { ExportLayout } from '../plugin-settings.ts';
 
 import { DependencyKind } from '../dependency-resolver.ts';
 import {
+  buildMessageText,
+  describeExportedFiles,
+  getFormatDescription,
+  pickReadmePath
+} from '../export-extras.ts';
+import {
   getAvailableExportFormatOptions,
   getExportLayoutOptions,
   parseExportFormat,
@@ -59,6 +65,11 @@ export interface ExportChoice {
    * The path each file takes inside a Markdown bundle, keyed by vault path.
    */
   readonly outputPaths: ReadonlyMap<string, string>;
+
+  /**
+   * Who the export is for, as typed in the dialog, for the export log. Empty when nothing was typed.
+   */
+  readonly receiver: string;
 }
 
 /**
@@ -69,6 +80,11 @@ export interface ShowExportTreeModalParams {
    * An Obsidian app instance.
    */
   readonly app: App;
+
+  /**
+   * The bundle's name, for the message text.
+   */
+  readonly bundleName: string;
 
   /**
    * The pattern outgoing file names are made from.
@@ -89,6 +105,16 @@ export interface ShowExportTreeModalParams {
    * The layout the dropdown starts on.
    */
   readonly initialLayout: ExportLayout;
+
+  /**
+   * Whether the export is logged in its note, which is when the dialog asks who it is for.
+   */
+  readonly shouldLogExports: boolean;
+
+  /**
+   * Whether a Markdown bundle carries a context README, which the message text then points at.
+   */
+  readonly shouldWriteContextReadme: boolean;
 }
 
 interface ExportTreeModalConstructorParams extends ShowExportTreeModalParams {
@@ -121,6 +147,7 @@ interface RenderedRow {
 }
 
 const FLASH_DURATION_IN_MILLISECONDS = 1500;
+const COPY_BUTTON_TEXT = 'Copy message text';
 
 const KIND_ICONS: Record<DependencyKind, string> = {
   [DependencyKind.Attachment]: 'paperclip',
@@ -133,6 +160,7 @@ const KIND_ICONS: Record<DependencyKind, string> = {
  * so this is the one genuinely hand-built piece of UI in the plugin.
  */
 class ExportTreeModal extends Modal {
+  private readonly bundleName: string;
   private exportButton: ButtonComponent | null = null;
   private readonly fileNamePattern: string;
   private readonly forest: ExportForest;
@@ -147,17 +175,23 @@ class ExportTreeModal extends Modal {
   private readonly nameOverrides = new Map<string, string>();
   private plan: ExportPathPlan = new Map();
   private readonly promiseResolve: PromiseResolve<ExportChoice | null>;
+  private receiver = '';
   private readonly rowsById = new Map<NodeId, RenderedRow>();
+  private readonly shouldLogExports: boolean;
+  private readonly shouldWriteContextReadme: boolean;
   private readonly summaryEl: HTMLElement;
   private readonly treeEl: HTMLElement;
 
   public constructor(params: ExportTreeModalConstructorParams) {
     super(params.app);
+    this.bundleName = params.bundleName;
     this.fileNamePattern = params.fileNamePattern;
     this.forest = params.forest;
     this.format = params.initialFormat;
     this.layout = params.initialLayout;
     this.promiseResolve = params.promiseResolve;
+    this.shouldLogExports = params.shouldLogExports;
+    this.shouldWriteContextReadme = params.shouldWriteContextReadme;
 
     /*
      * Built here rather than in `onOpen` so they are never null: Obsidian's `Modal` has its `contentEl`
@@ -168,6 +202,7 @@ class ExportTreeModal extends Modal {
     this.renderToolbar();
     this.treeEl = this.contentEl.createDiv({ cls: 'advanced-markdown-export-tree' });
     this.renderLayout();
+    this.renderReceiver();
     this.renderFooter();
   }
 
@@ -179,11 +214,11 @@ class ExportTreeModal extends Modal {
       return;
     }
 
-    const plan = this.computePlan();
     this.promiseResolve({
       files: this.forest.getExportFiles(),
       format: this.format,
-      outputPaths: new Map([...plan].map(([path, planned]) => [path, planned.outputPath]))
+      outputPaths: toOutputPaths(this.computePlan()),
+      receiver: this.receiver.trim()
     });
   }
 
@@ -222,6 +257,32 @@ class ExportTreeModal extends Modal {
       pattern: this.fileNamePattern,
       rootFolderName: this.app.vault.getName()
     });
+  }
+
+  /**
+   * Copies a short description of the export as it stands, to paste into the e-mail it travels with.
+   * The button says it worked, since a copy is otherwise invisible.
+   */
+  private async copyMessageText(button: ButtonComponent): Promise<void> {
+    const isBundle = this.format === ExportFormat.Markdown;
+    const files = describeExportedFiles({
+      files: this.forest.getExportFiles(),
+      forest: this.forest,
+      outputPaths: toOutputPaths(this.plan)
+    });
+    const text = buildMessageText({
+      bundleName: this.bundleName,
+      files,
+      formatDescription: isBundle ? null : getFormatDescription({ format: this.format, shouldCreateZip: false }),
+      now: new Date(),
+      readmePath: isBundle && this.shouldWriteContextReadme ? pickReadmePath(files.map((file) => file.outputPath)) : null
+    });
+
+    await this.containerEl.win.navigator.clipboard.writeText(text);
+    button.setButtonText('Copied');
+    this.containerEl.win.setTimeout(() => {
+      button.setButtonText(COPY_BUTTON_TEXT);
+    }, FLASH_DURATION_IN_MILLISECONDS);
   }
 
   /**
@@ -302,6 +363,14 @@ class ExportTreeModal extends Modal {
           .onChange((value) => {
             this.format = parseExportFormat(value);
             this.syncState();
+          });
+      })
+      .addButton((button) => {
+        button
+          .setButtonText(COPY_BUTTON_TEXT)
+          .setTooltip('Copy a short description of this export, to paste into the message it travels with.')
+          .onClick(() => {
+            invokeAsyncSafely(() => this.copyMessageText(button));
           });
       })
       .addButton((button) => {
@@ -476,6 +545,27 @@ class ExportTreeModal extends Modal {
     return row;
   }
 
+  /**
+   * Asks who the export is for, only when the export is logged in its note: the plugin cannot know it.
+   */
+  private renderReceiver(): void {
+    if (!this.shouldLogExports) {
+      return;
+    }
+
+    new Setting(this.contentEl)
+      .setName('Sent to')
+      .setDesc('Written into the export log of the note. Leave empty to log no one.')
+      .addText((text) => {
+        text.inputEl.addClass('advanced-markdown-export-receiver');
+        text
+          .setPlaceholder('Who the export is for')
+          .onChange((value) => {
+            this.receiver = value;
+          });
+      });
+  }
+
   private renderToolbar(): void {
     new Setting(this.contentEl)
       .setName('Selection')
@@ -612,4 +702,8 @@ export async function showExportTreeModal(params: ShowExportTreeModalParams): Pr
       promiseResolve
     })
   );
+}
+
+function toOutputPaths(plan: ExportPathPlan): Map<string, string> {
+  return new Map([...plan].map(([path, planned]) => [path, planned.outputPath]));
 }

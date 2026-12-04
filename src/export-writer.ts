@@ -36,6 +36,13 @@ export interface ExportBundleParams {
   readonly app: App;
 
   /**
+   * Files the plugin makes rather than copies, such as the context README. Written after the last vault
+   * file, and only when the export was not cancelled, so they never describe a bundle that is missing
+   * files.
+   */
+  readonly extraFiles?: readonly ExtraExportFile[];
+
+  /**
    * The files to write, in the order the tree owns them.
    */
   readonly files: readonly TFile[];
@@ -120,6 +127,21 @@ export interface ExportTarget {
   readonly writeFile: (relativePath: string, data: Uint8Array) => Promise<void>;
 }
 
+/**
+ * A file the plugin makes for the bundle, with no vault file behind it.
+ */
+export interface ExtraExportFile {
+  /**
+   * The file's text.
+   */
+  readonly content: string;
+
+  /**
+   * The file's path inside the bundle.
+   */
+  readonly path: string;
+}
+
 interface BuildMovedLinkParams {
   readonly reference: Reference;
   readonly sourceOutputPath: string;
@@ -198,6 +220,12 @@ export async function exportBundle(params: ExportBundleParams): Promise<ExportBu
     await target.writeFile(outputPaths.get(file.path) ?? file.path, data);
     writtenCount++;
     params.onProgress?.({ processed: writtenCount, total: files.length });
+  }
+
+  if (!isCancelled) {
+    for (const extraFile of params.extraFiles ?? []) {
+      await target.writeFile(extraFile.path, new TextEncoder().encode(extraFile.content));
+    }
   }
 
   await target.finish();

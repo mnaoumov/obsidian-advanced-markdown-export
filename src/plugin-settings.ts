@@ -172,6 +172,12 @@ export class PluginSettings {
   public shouldIncludeSubfolders = true;
 
   /**
+   * Whether a successful export adds a line to the log of each note it was started from: when, as what,
+   * which files and, when typed, to whom. Off by default: it changes the vault note.
+   */
+  public shouldLogExports = false;
+
+  /**
    * Whether a note's tree also offers the notes that link TO it, beside the ones it links to. Off by
    * default: a hub note can have hundreds of backlinks. A backlink row always arrives unchecked.
    */
@@ -190,4 +196,10 @@ export class PluginSettings {
    * turning this on.
    */
   public shouldTreatEmbedsAsAttachments = false;
+
+  /**
+   * Whether a Markdown bundle carries a README at its top that says what each file is. Off by default: it
+   * adds a file the user did not pick.
+   */
+  public shouldWriteContextReadme = false;
 }

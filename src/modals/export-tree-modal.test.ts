@@ -6,6 +6,7 @@ import type {
 
 import { prompt } from '@mnaoumov/obsidian-lib/modals/prompt';
 import { setTimeoutAsync } from '@mnaoumov/typescript-lib/async';
+import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import {
   App,
@@ -45,6 +46,8 @@ interface OpenedModal {
 interface OpenModalOptions {
   readonly fileNamePattern?: string;
   readonly initialLayout?: ExportLayout;
+  readonly shouldLogExports?: boolean;
+  readonly shouldWriteContextReadme?: boolean;
 }
 
 describe('showExportTreeModal', () => {
@@ -131,10 +134,13 @@ describe('showExportTreeModal', () => {
 
     const promise = showExportTreeModal({
       app: app.asOriginalType__(),
+      bundleName: 'Trip',
       fileNamePattern: options.fileNamePattern ?? '{{fileName}}',
       forest,
       initialFormat: ExportFormat.Markdown,
-      initialLayout: options.initialLayout ?? ExportLayout.VaultStructure
+      initialLayout: options.initialLayout ?? ExportLayout.VaultStructure,
+      shouldLogExports: options.shouldLogExports ?? false,
+      shouldWriteContextReadme: options.shouldWriteContextReadme ?? false
     });
 
     if (!contentEl) {
@@ -649,6 +655,102 @@ describe('showExportTreeModal', () => {
       const { promise } = openModal(createForest(['Example/A.md']));
 
       expect(await promise).toBeNull();
+    });
+  });
+
+  describe('the export log receiver', () => {
+    it('should not ask who the export is for while exports are not logged', async () => {
+      createExampleGraph();
+      const { contentEl, promise } = openModal(createForest(['Example/A.md']));
+
+      expect(contentEl.querySelector('.advanced-markdown-export-receiver')).toBeNull();
+      clickButton('Export');
+      const choice = await promise;
+      expect(choice?.receiver).toBe('');
+    });
+
+    it('should resolve with who the export is for, trimmed', async () => {
+      createExampleGraph();
+      const { contentEl, promise } = openModal(createForest(['Example/A.md']), { shouldLogExports: true });
+      const inputEl = contentEl.querySelector<HTMLInputElement>('.advanced-markdown-export-receiver');
+
+      if (!inputEl) {
+        throw new Error('No receiver field');
+      }
+
+      inputEl.value = ' Ann ';
+      inputEl.dispatchEvent(new Event('input'));
+      clickButton('Export');
+
+      const choice = await promise;
+      expect(choice?.receiver).toBe('Ann');
+    });
+  });
+
+  describe('copying the message text', () => {
+    let writeText: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      writeText = vi.fn(async () => {
+        await noopAsync();
+      });
+      Object.defineProperty(window.navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText }
+      });
+    });
+
+    it('should copy a description of the bundle, pointing at the README, and say so on the button', async () => {
+      vi.useFakeTimers();
+
+      try {
+        createExampleGraph();
+        const forest = createForest(['Example/A.md']);
+        await forest.expand(forest.getRootIds()[0] ?? '');
+        openModal(forest, { shouldWriteContextReadme: true });
+
+        clickButton('Copy message text');
+        await vi.advanceTimersByTimeAsync(0);
+
+        const text = String(writeText.mock.calls[0]?.[0]);
+        expect(text).toMatch(/^Attached: Trip, 1 note and 1 attachment \(/);
+        expect(text).toContain('Notes:\n- A');
+        expect(text).toContain('README.md inside says what each file is.');
+        const button = capturedButtons.find((candidate) => candidate.buttonEl.textContent === 'Copied');
+        expect(button).toBeDefined();
+
+        await vi.advanceTimersByTimeAsync(FLASH_DURATION_IN_MILLISECONDS);
+        expect(button?.buttonEl.textContent).toBe('Copy message text');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('should describe a book by its format, with no README line', async () => {
+      createExampleGraph();
+      const { promise } = openModal(createForest(['Example/A.md']), { shouldWriteContextReadme: true });
+      const dropdown = getDropdown(ExportFormat.Markdown);
+      dropdown.selectEl.value = ExportFormat.Epub;
+      dropdown.simulateChange__();
+
+      clickButton('Copy message text');
+      await settle();
+
+      const text = String(writeText.mock.calls[0]?.[0]);
+      expect(text).toContain('Attached: Trip, an EPUB book of 1 note');
+      expect(text).not.toContain('README');
+      await promise;
+    });
+
+    it('should leave out the README line when no README is written', async () => {
+      createExampleGraph();
+      const { promise } = openModal(createForest(['Example/A.md']));
+
+      clickButton('Copy message text');
+      await settle();
+
+      expect(String(writeText.mock.calls[0]?.[0])).not.toContain('README');
+      await promise;
     });
   });
 });

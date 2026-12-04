@@ -73,6 +73,8 @@ A copy of the vault ships with every release. You can access it via any of the f
 
 **Names that carry their context.** A copy that leaves the vault leaves its folder and its note behind, so it can take them along in its name. Set a **File name pattern** such as `{{noteTitle}} - {{fileName}}`, and `Scan.pdf` from a note titled `Passport renewal` travels as `Passport renewal - Scan.pdf`. Pick a **Layout**: the vault's folders, the vault's folders minus the parents every file shares, or one flat folder. The tree shows each file's outgoing name and lets you rename any one of them. When two names meet in one folder, both get their folder names in front, and the rows are marked. Links between exported files are rewritten to follow, a signature such as `Scan.pdf.p7s` keeps its file's new name, and the vault itself never changes.
 
+**An export that explains itself.** Turn on **Write a README into the bundle**, and the bundle carries a `README.md` that lists each file and says what it is: a note you picked, or a file that came along with one. **Copy message text** in the dialog copies a short description of the export (what it holds, how big it is, the notes in it) to paste into the e-mail it travels with. And **Log exports in the note**, off by default, adds a line under `## Export log` at the end of the note you exported: when, as what, which files and, if you type it in the dialog's **Sent to** field, who it was for.
+
 ## Usage
 
 - Right-click a note in the file explorer → **Export with dependencies**.
