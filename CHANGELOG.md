@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 1.3.0
+
+This release has 4 new features, 1 fix and 4 documentation changes. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- layout modes, a file name pattern and a renamed single-file export
+- show export progress with a Cancel button that stops between files
+- **epub:** take the book title, author, language and cover from the root note
+- offer backlinks as optional rows in the export tree
+
+### Fixed
+
+- **deps:** float @mnaoumov/typescript-dev-toolkit to ^11.1.2
+
+### Documentation
+
+- **readme:** add the missing comma to the Debugging section
+- write bare command names as code
+- write command names as one code span
+- say the Open demo vault command is desktop-only
+
 ## 1.2.1
 
 This release has 3 documentation changes. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
