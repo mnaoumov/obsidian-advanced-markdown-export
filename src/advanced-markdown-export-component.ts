@@ -31,7 +31,11 @@ import type {
   ExportDestination,
   ResolvedExportFile
 } from './export-destination/export-destination.ts';
-import type { ExportBundleResult } from './export-writer.ts';
+import type {
+  ExportBundleResult,
+  ExtraExportFile
+} from './export-writer.ts';
+import type { ExportChoice } from './modals/export-tree-modal.ts';
 import type { ReadonlyPluginSettings } from './plugin-settings.ts';
 
 import { DependencyResolver } from './dependency-resolver.ts';
@@ -42,6 +46,14 @@ import {
 } from './document-export/epub-export.ts';
 import { renderNotes } from './document-export/note-renderer.ts';
 import { createExportDestination } from './export-destination/export-destination.ts';
+import {
+  appendExportLogLine,
+  buildContextReadme,
+  buildExportLogLine,
+  describeExportedFiles,
+  getFormatDescription,
+  pickReadmePath
+} from './export-extras.ts';
 import { ExportForest } from './export-forest.ts';
 import { resolveAvailableExportFormat } from './export-formats.ts';
 import {
@@ -89,6 +101,12 @@ interface AdvancedMarkdownExportComponentExportDocumentParams {
   readonly settings: ReadonlyPluginSettings;
 }
 
+interface AdvancedMarkdownExportComponentLogExportParams {
+  readonly choice: ExportChoice;
+  readonly roots: readonly TAbstractFile[];
+  readonly settings: ReadonlyPluginSettings;
+}
+
 interface AdvancedMarkdownExportComponentWriteDocumentParams {
   readonly abortSignal: AbortSignal;
   readonly exportParams: AdvancedMarkdownExportComponentExportDocumentParams;
@@ -97,6 +115,18 @@ interface AdvancedMarkdownExportComponentWriteDocumentParams {
   readonly progressNotice: PluginNoticeComponentDelayedNotice;
   readonly renderedNotes: RenderedNotes;
   readonly resolvedFile: ResolvedExportFile;
+}
+
+interface BuildExtraFilesParams {
+  readonly bundleName: string;
+  readonly choice: ExportChoice;
+  readonly forest: ExportForest;
+  readonly settings: ReadonlyPluginSettings;
+}
+
+interface DocumentWriteOutcome {
+  readonly isWritten: boolean;
+  readonly message: string;
 }
 
 type SettingsProvider = () => ReadonlyPluginSettings;
@@ -183,14 +213,14 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
    * Writes the chosen notes as one document. Only notes become chapters or pages: an attachment travels
    * only as what a note embeds.
    */
-  private async exportDocument(params: AdvancedMarkdownExportComponentExportDocumentParams): Promise<void> {
+  private async exportDocument(params: AdvancedMarkdownExportComponentExportDocumentParams): Promise<boolean> {
     const isPdf = params.format === ExportFormat.Pdf;
     const formatName = isPdf ? 'PDF' : 'EPUB';
     const noteCount = params.files.filter((file) => isMarkdownFile(file)).length;
 
     if (noteCount === 0) {
       this.pluginNoticeComponent.showNotice(`Only notes can be exported to ${formatName}, and no note is checked.`);
-      return;
+      return false;
     }
 
     const resolvedFile = await params.destination.resolveFile({
@@ -202,7 +232,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
     });
 
     if (!resolvedFile) {
-      return;
+      return false;
     }
 
     const abortController = new AbortController();
@@ -211,7 +241,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       content: `Rendering ${formatCount(noteCount, 'note')} to ${formatName}...`
     });
 
-    let message: string;
+    let outcome: DocumentWriteOutcome;
 
     try {
       const renderedNotes = await renderNotes({
@@ -226,7 +256,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       });
 
       try {
-        message = await this.writeDocument({
+        outcome = await this.writeDocument({
           abortSignal: abortController.signal,
           exportParams: params,
           formatName,
@@ -242,7 +272,8 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       progressNotice.dispose();
     }
 
-    this.pluginNoticeComponent.showNotice(message);
+    this.pluginNoticeComponent.showNotice(outcome.message);
+    return outcome.isWritten;
   }
 
   /**
@@ -310,6 +341,36 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
     this.addMenuItem(menu, abstractFiles);
   }
 
+  /**
+   * Adds a line to the export log of each note the user started the export from. A note reached through
+   * a folder is never logged, so exporting a folder or the vault edits nothing. Runs after the export
+   * is written, so the exported copy never carries the line it caused.
+   */
+  private async logExport(params: AdvancedMarkdownExportComponentLogExportParams): Promise<void> {
+    if (!params.settings.shouldLogExports) {
+      return;
+    }
+
+    const { choice } = params;
+    const exportedPaths = new Set(choice.files.map((file) => file.path));
+    const notes = params.roots.filter((root): root is TFile => root instanceof TFile && isNote(root) && exportedPaths.has(root.path));
+
+    if (notes.length === 0) {
+      return;
+    }
+
+    const line = buildExportLogLine({
+      fileNames: choice.files.map((file) => file.name),
+      formatDescription: getFormatDescription({ format: choice.format, shouldCreateZip: params.settings.shouldCreateZip }),
+      now: new Date(),
+      receiver: choice.receiver
+    });
+
+    for (const note of notes) {
+      await this.app.vault.process(note, (content) => appendExportLogLine(content, line));
+    }
+  }
+
   private startExport(roots: TAbstractFile[]): void {
     invokeAsyncSafely(() => this.startExportAsync(roots));
   }
@@ -337,12 +398,16 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       }
     }
 
+    const bundleName = getBundleName(this.app, roots);
     const choice = await showExportTreeModal({
       app: this.app,
+      bundleName,
       fileNamePattern: settings.fileNamePattern,
       forest,
       initialFormat: resolveAvailableExportFormat(settings.exportFormat),
-      initialLayout: settings.exportLayout
+      initialLayout: settings.exportLayout,
+      shouldLogExports: settings.shouldLogExports,
+      shouldWriteContextReadme: settings.shouldWriteContextReadme
     });
 
     if (choice === null) {
@@ -350,10 +415,9 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
     }
 
     const destination = await createExportDestination();
-    const bundleName = getBundleName(this.app, roots);
 
     if (choice.format !== ExportFormat.Markdown) {
-      await this.exportDocument({
+      const isWritten = await this.exportDocument({
         bundleName,
         destination,
         fileName: applyNamePattern(settings.fileNamePattern, getRootNamingTokens(this.app, roots), new Date()),
@@ -362,6 +426,11 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
         rootNote: getRootNote(roots),
         settings
       });
+
+      if (isWritten) {
+        await this.logExport({ choice, roots, settings });
+      }
+
       return;
     }
 
@@ -387,6 +456,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       result = await exportBundle({
         abortSignal: abortController.signal,
         app: this.app,
+        extraFiles: buildExtraFiles({ bundleName, choice, forest, settings }),
         files: choice.files,
         onProgress: ({ processed, total }) => {
           progressNotice.setContent(`Writing ${String(processed)} of ${formatCount(total, 'file')}...`);
@@ -404,18 +474,25 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
         ? `Cancelled after writing ${String(result.writtenCount)} of ${formatCount(fileCount, 'file')} to ${resolvedTarget.description}. The files written so far are kept.`
         : `Exported ${formatCount(fileCount, 'file')} to ${resolvedTarget.description}`
     );
+
+    if (!result.isCancelled) {
+      await this.logExport({ choice, roots, settings });
+    }
   }
 
   /**
    * Builds and writes the document from the rendered notes, unless the export was cancelled first.
    *
-   * @returns The message reporting what happened.
+   * @returns The message reporting what happened, and whether the document was written.
    */
-  private async writeDocument(params: AdvancedMarkdownExportComponentWriteDocumentParams): Promise<string> {
+  private async writeDocument(params: AdvancedMarkdownExportComponentWriteDocumentParams): Promise<DocumentWriteOutcome> {
     const { formatName, noteCount, renderedNotes } = params;
 
     if (renderedNotes.isCancelled) {
-      return `Cancelled after rendering ${String(renderedNotes.notes.length)} of ${formatCount(noteCount, 'note')}. No ${formatName} was written.`;
+      return {
+        isWritten: false,
+        message: `Cancelled after rendering ${String(renderedNotes.notes.length)} of ${formatCount(noteCount, 'note')}. No ${formatName} was written.`
+      };
     }
 
     params.progressNotice.setContent(`Writing the ${formatName}...`);
@@ -435,12 +512,32 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
 
     // The Cancel button stays up while the document is built, so a press then still writes nothing.
     if (params.abortSignal.aborted) {
-      return `Cancelled. No ${formatName} was written.`;
+      return { isWritten: false, message: `Cancelled. No ${formatName} was written.` };
     }
 
     await params.resolvedFile.write(data);
-    return `Exported ${formatCount(noteCount, 'note')} to ${params.resolvedFile.description}`;
+    return { isWritten: true, message: `Exported ${formatCount(noteCount, 'note')} to ${params.resolvedFile.description}` };
   }
+}
+
+/**
+ * The context README, when the setting asks for one. It is named so it never takes a bundle file's place.
+ */
+function buildExtraFiles(params: BuildExtraFilesParams): ExtraExportFile[] {
+  if (!params.settings.shouldWriteContextReadme) {
+    return [];
+  }
+
+  const files = describeExportedFiles({
+    files: params.choice.files,
+    forest: params.forest,
+    outputPaths: params.choice.outputPaths
+  });
+
+  return [{
+    content: buildContextReadme({ bundleName: params.bundleName, files, now: new Date() }),
+    path: pickReadmePath(files.map((file) => file.outputPath))
+  }];
 }
 
 function formatCount(count: number, noun: string): string {

@@ -60,6 +60,7 @@ const MENU_ITEM_TITLE = 'Export with dependencies';
 interface AcceptModalOptions {
   readonly format?: ExportFormat;
   readonly outputPaths?: ReadonlyMap<string, string>;
+  readonly receiver?: string;
 }
 const RENAMED_COPY_TITLE = 'Export a renamed copy';
 
@@ -213,14 +214,19 @@ describe('AdvancedMarkdownExportComponent', () => {
    * The modal is mocked, so accepting means resolving with what the real one would have: the export set
    * read off the forest it was handed.
    */
-  function acceptModal({ format = ExportFormat.Markdown, outputPaths = new Map<string, string>() }: AcceptModalOptions = {}): void {
+  function acceptModal({ format = ExportFormat.Markdown, outputPaths = new Map<string, string>(), receiver = '' }: AcceptModalOptions = {}): void {
     vi.mocked(showExportTreeModal).mockImplementation((params) =>
       Promise.resolve({
         files: params.forest.getExportFiles(),
         format,
-        outputPaths
+        outputPaths,
+        receiver
       })
     );
+  }
+
+  async function readVaultFile(path: string): Promise<string> {
+    return app.vault.adapter.read(path);
   }
 
   function getMenuItemTitles(menu: Menu): (DocumentFragment | string)[] {
@@ -551,6 +557,76 @@ describe('AdvancedMarkdownExportComponent', () => {
       expect(showNoticeMock).toHaveBeenCalledWith('Cancelled after writing 1 of 2 files to Bundle. The files written so far are kept.');
       expect(showNoticeMock).not.toHaveBeenCalledWith(expect.stringContaining('Exported '));
     });
+
+    it('should hand the modal the bundle name and the README and log settings', async () => {
+      settings.shouldLogExports = true;
+      settings.shouldWriteContextReadme = true;
+      await startExportOfA();
+
+      expect(vi.mocked(showExportTreeModal).mock.calls[0]?.[0]).toMatchObject({ bundleName: 'A', shouldLogExports: true, shouldWriteContextReadme: true });
+    });
+
+    it('should write a README after the files when the setting asks for one', async () => {
+      settings.shouldWriteContextReadme = true;
+      acceptModal();
+      await startExportOfA();
+
+      expect([...writtenFiles.keys()]).toEqual(['A.md', 'README.md']);
+      expect(new TextDecoder().decode(writtenFiles.get('README.md'))).toContain('- [A](<A.md>) - picked for export');
+      expect(showNoticeMock).toHaveBeenCalledWith('Exported 1 file to Bundle');
+    });
+
+    it('should log the export in the note after writing it, so the copy never carries the line', async () => {
+      settings.shouldLogExports = true;
+      settings.shouldCreateZip = true;
+      acceptModal({ receiver: 'Ann' });
+      await startExportOfA();
+
+      expect(new TextDecoder().decode(writtenFiles.get('A.md'))).toBe('# A');
+      expect(await readVaultFile('A.md')).toMatch(/^# A\n\n## Export log\n\n- \d{4}-\d\d-\d\d \d\d:\d\d: exported as a ZIP archive with 1 file \(A\.md\), sent to Ann\n$/);
+    });
+
+    it('should not log an export the user cancelled', async () => {
+      settings.shouldLogExports = true;
+      acceptModal();
+      const target: ExportTarget = {
+        finish: () => noopAsync(),
+        writeFile: () => {
+          progressAbortControllers[0]?.abort();
+          return noopAsync();
+        }
+      };
+      vi.mocked(resolveTargetMock).mockResolvedValue({ description: 'Bundle', target });
+      createComponent();
+      app.vault.createSync__('A.md', '# A');
+      app.vault.createSync__('B.md', '# B');
+      const menu = createMenu();
+      filesMenuHandlers[0]?.(castTo<MenuOriginal>(menu), [createNote('A.md'), createNote('B.md')], 'file-explorer');
+      menu.menuItems__[0]?.onClick__?.(castTo<MouseEvent>({}));
+      await flushExport();
+
+      expect(await readVaultFile('A.md')).toBe('# A');
+      expect(await readVaultFile('B.md')).toBe('# B');
+    });
+
+    it('should not log a folder export in the notes of the folder', async () => {
+      settings.shouldLogExports = true;
+      acceptModal();
+      createComponent();
+      app.vault.createFolderSync__('Example');
+      app.vault.createSync__('Example/A.md', '# A');
+      const menu = createMenu();
+      fileMenuHandlers[0]?.(
+        castTo<MenuOriginal>(menu),
+        castTo<TAbstractFileOriginal>(app.vault.getFolderByPath('Example')?.asOriginalType2__()),
+        'file-explorer'
+      );
+      menu.menuItems__[0]?.onClick__?.(castTo<MouseEvent>({}));
+      await flushExport();
+
+      expect(writtenFiles.has('Example/A.md')).toBe(true);
+      expect(await readVaultFile('Example/A.md')).toBe('# A');
+    });
   });
 
   describe('the active-note command', () => {
@@ -719,8 +795,25 @@ describe('AdvancedMarkdownExportComponent', () => {
       expect(disposeMock).toHaveBeenCalled();
     });
 
+    it('should log a written document in its note, and not one that was cancelled', async () => {
+      settings.shouldLogExports = true;
+      acceptModal({ format: ExportFormat.Epub });
+      await startExportOfA();
+
+      expect(await readVaultFile('A.md')).toContain('exported as an EPUB book with 1 file (A.md)\n');
+
+      vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: true, notes: [] });
+      app.vault.createSync__('B.md', '# B');
+      const menu = createMenu();
+      fileMenuHandlers[0]?.(castTo<MenuOriginal>(menu), createNote('B.md'), 'file-explorer');
+      menu.menuItems__[0]?.onClick__?.(castTo<MouseEvent>({}));
+      await flushExport();
+
+      expect(await readVaultFile('B.md')).toBe('# B');
+    });
+
     it('should say so when no note is checked', async () => {
-      vi.mocked(showExportTreeModal).mockResolvedValue({ files: [], format: ExportFormat.Epub, outputPaths: new Map() });
+      vi.mocked(showExportTreeModal).mockResolvedValue({ files: [], format: ExportFormat.Epub, outputPaths: new Map(), receiver: '' });
       await startExportOfA();
 
       expect(resolveFileMock).not.toHaveBeenCalled();

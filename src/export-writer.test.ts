@@ -352,4 +352,38 @@ describe('exportBundle', () => {
       expect(target.finishCount).toBe(1);
     });
   });
+
+  describe('extra files', () => {
+    const README = { content: '# Bundle', path: 'README.md' };
+
+    it('should write them after the last vault file', async () => {
+      await exportBundle({
+        app: app.asOriginalType__(),
+        extraFiles: [README],
+        files: [createFile('A.md', '# A')],
+        settings,
+        target
+      });
+
+      expect([...target.writtenFiles.keys()]).toEqual(['A.md', 'README.md']);
+      expect(getWrittenText('README.md')).toBe('# Bundle');
+    });
+
+    it('should leave them out of a cancelled export, so they never describe missing files', async () => {
+      const abortController = new AbortController();
+      abortController.abort();
+
+      await exportBundle({
+        abortSignal: abortController.signal,
+        app: app.asOriginalType__(),
+        extraFiles: [README],
+        files: [createFile('A.md', '# A')],
+        settings,
+        target
+      });
+
+      expect(target.writtenFiles.size).toBe(0);
+      expect(target.finishCount).toBe(1);
+    });
+  });
 });

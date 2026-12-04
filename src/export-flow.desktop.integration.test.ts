@@ -33,7 +33,8 @@ import {
 } from 'vitest';
 
 const MENU_ITEM_TITLE = 'Export with dependencies';
-const COMMAND_ID = 'advanced-markdown-export:export-active-file';
+const PLUGIN_ID = 'advanced-markdown-export';
+const COMMAND_ID = `${PLUGIN_ID}:export-active-file`;
 const TEST_TIMEOUT_IN_MILLISECONDS = 120_000;
 
 /*
@@ -46,7 +47,8 @@ const TEST_TIMEOUT_IN_MILLISECONDS = 120_000;
  *
  * This file's budget is four waits and no settles, shared by the one closure that waits at all; the entry
  * points scenario declares nothing. At 5000 apiece that is 20s, two thirds of the cap, leaving the rest
- * for the closure's own work. It stays at that size because the waits are genuinely short rather than
+ * for the closure's own work. The extras case adds a fifth wait, for the log line written after the
+ * export, which makes 25s, still under the cap. It stays at that size because the waits are genuinely short rather than
  * because the sum happens to fit: instrumented on a warm machine the whole closure ran in 184ms end to
  * end - fixture build 15ms, metadata cache 57ms, modal open 51ms, root expansion inside one poll tick,
  * export finished 56ms - so each ceiling is some ninety times the longest wait yet seen beneath it.
@@ -84,9 +86,41 @@ interface EntryPointsResult {
 }
 
 interface ExportResult {
+  readonly copiedText: string;
   readonly exportedNoteContent: string;
   readonly exportedPaths: string[];
+  readonly readmeContent: string;
   readonly rowPaths: string[];
+  readonly sourceNoteContent: string;
+}
+
+interface ExportScenarioOptions {
+  /**
+   * The value to pick in the modal's Layout dropdown, or an empty string to keep the default.
+   */
+  readonly layout?: string;
+
+  /**
+   * Whether to turn on the README and the export log, type a receiver and copy the message text.
+   */
+  readonly shouldUseExtras?: boolean;
+}
+
+/**
+ * The two extras settings, as the settings editor in the closure sees them.
+ */
+interface ExtrasSettings {
+  // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The settings editor turns the export log on and off.
+  shouldLogExports: boolean;
+  // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The settings editor turns the README on and off.
+  shouldWriteContextReadme: boolean;
+}
+
+/**
+ * The settings component reduced to its one write path.
+ */
+interface ExtrasSettingsComponent {
+  readonly editAndSave: (this: void, settingsEditor: (settings: ExtrasSettings) => void) => Promise<void>;
 }
 
 /**
@@ -102,6 +136,14 @@ interface SaveDialogOptions {
 interface SaveDialogResult {
   readonly canceled: boolean;
   readonly filePath: string;
+}
+
+/**
+ * The plugin reduced to its settings seam. `pluginSettingsComponent` is `protected`, and driving the
+ * settings tab would test Obsidian's settings UI rather than the export.
+ */
+interface SettingsEditablePlugin {
+  readonly pluginSettingsComponent: ExtrasSettingsComponent;
 }
 
 describe('Export flow', () => {
@@ -132,11 +174,25 @@ describe('Export flow', () => {
   }, TEST_TIMEOUT_IN_MILLISECONDS);
 
   it('should write every file into one folder in the flat layout, its links following the files', async () => {
-    const result = await runExportScenario('Flat');
+    const result = await runExportScenario({ layout: 'Flat' });
 
     expect(result.exportedPaths).toEqual(['A.md', 'A1.png', 'B.md']);
     expect(result.exportedNoteContent).toContain('![[A1.png]]');
     expect(result.exportedNoteContent).toContain('[[B]]');
+  }, TEST_TIMEOUT_IN_MILLISECONDS);
+
+  it('should write the README, copy the message text and log the export in the note', async () => {
+    const result = await runExportScenario({ shouldUseExtras: true });
+
+    expect(result.exportedPaths).toEqual(['Example/A.md', 'Example/Attachments/A1.png', 'Example/B.md', 'README.md']);
+    expect(result.readmeContent).toContain('- [A](<Example/A.md>) - picked for export');
+    expect(result.readmeContent).toContain('- [A1.png](<Example/Attachments/A1.png>) - included with [A](<Example/A.md>)');
+    expect(result.copiedText).toMatch(/^Attached: A, 2 notes and 1 attachment \(/);
+    expect(result.copiedText).toContain('README.md inside says what each file is.');
+
+    // The log is written after the bundle, so the copy never carries it, and it names the receiver typed in the dialog.
+    expect(result.exportedNoteContent).not.toContain('## Export log');
+    expect(result.sourceNoteContent).toMatch(/\n## Export log\n\n- [\d -:]+: exported as a Markdown folder with 3 files \(A\.md, A1\.png, B\.md\), sent to Ann\n$/);
   }, TEST_TIMEOUT_IN_MILLISECONDS);
 
   it('should write an EPUB with a chapter per note, the image packed and the link between them kept', async () => {
@@ -319,19 +375,21 @@ async function runEntryPointsScenario(): Promise<EntryPointsResult> {
 /**
  * Exports `A` with `B` ticked through the real menu and modal, and reads the bundle back.
  *
- * @param layout - The value to pick in the modal's Layout dropdown, or an empty string to keep the default.
+ * @param options - What to change from the defaults.
  * @returns What the tree showed and what landed on disk.
  */
-async function runExportScenario(layout = ''): Promise<ExportResult> {
+async function runExportScenario(options: ExportScenarioOptions = {}): Promise<ExportResult> {
   const vaultPath = getTemporaryVault().path;
 
   return evalInObsidian({
     async callback({
       app,
       layoutValue,
-      lib: { waitUntil },
+      lib: { useInMemoryClipboard, waitUntil },
       menuItemTitle,
       obsidianModule,
+      pluginId,
+      shouldUseExtras,
       timeoutInMilliseconds,
       vaultDirectoryPath
     }): Promise<ExportResult> {
@@ -351,7 +409,35 @@ async function runExportScenario(layout = ''): Promise<ExportResult> {
           filePaths: [`${vaultDirectoryPath}/${exportFolderName}`]
         });
 
+      const plugin: unknown = app.plugins.getPlugin(pluginId);
+      const settingsComponent = (plugin as SettingsEditablePlugin).pluginSettingsComponent;
+      const clipboard = useInMemoryClipboard();
+
+      /*
+       * Types who the export is for and copies the message text. The receiver is set through a dispatched
+       * `input` event, as the other fields here are: the field is plain text the plugin only reads, so
+       * nothing in the plugin can tell a trusted keystroke from it.
+       */
+      function useExtras(modalEl: Element | null): void {
+        const receiverEl = modalEl?.querySelector<HTMLInputElement>('.advanced-markdown-export-receiver');
+        if (receiverEl) {
+          receiverEl.value = 'Ann';
+          receiverEl.dispatchEvent(new Event('input'));
+        }
+
+        [...(modalEl?.querySelectorAll('button') ?? [])].find((button) => button.textContent === 'Copy message text')?.click();
+      }
+
+      async function isLogged(): Promise<boolean> {
+        const content = await app.vault.adapter.read('Example/A.md');
+        return content.includes('## Export log');
+      }
+
       try {
+        await settingsComponent.editAndSave((settings) => {
+          settings.shouldLogExports = shouldUseExtras;
+          settings.shouldWriteContextReadme = shouldUseExtras;
+        });
         await app.vault.createFolder('Example');
         await app.vault.createFolder('Example/Attachments');
         await app.vault.createBinary('Example/Attachments/A1.png', new Uint8Array([1, 2, 3, 4]).buffer);
@@ -415,6 +501,10 @@ async function runExportScenario(layout = ''): Promise<ExportResult> {
           }
         }
 
+        if (shouldUseExtras) {
+          useExtras(modalEl);
+        }
+
         const exportButton = [...(modalEl?.querySelectorAll('button') ?? [])]
           .find((button) => button.textContent === 'Export');
         exportButton?.click();
@@ -449,13 +539,29 @@ async function runExportScenario(layout = ''): Promise<ExportResult> {
         await collectExported('');
         exportedPaths.sort((left, right) => left.localeCompare(right));
 
+        if (shouldUseExtras) {
+          await waitUntil({
+            message: 'the export was never logged in the note',
+            predicate: isLogged,
+            timeoutInMilliseconds
+          });
+        }
+
         return {
+          copiedText: clipboard.writtenTexts.join('\n'),
           exportedNoteContent: await app.vault.adapter.read(exportedNotePath),
           exportedPaths,
-          rowPaths
+          readmeContent: shouldUseExtras ? await app.vault.adapter.read(`${exportFolderName}/A/README.md`) : '',
+          rowPaths,
+          sourceNoteContent: await app.vault.adapter.read('Example/A.md')
         };
       } finally {
         dialog.showOpenDialog = originalShowOpenDialog;
+        clipboard.restore();
+        await settingsComponent.editAndSave((settings) => {
+          settings.shouldLogExports = false;
+          settings.shouldWriteContextReadme = false;
+        });
 
         for (const path of ['Example', exportFolderName]) {
           if (await app.vault.adapter.exists(path)) {
@@ -465,8 +571,10 @@ async function runExportScenario(layout = ''): Promise<ExportResult> {
       }
     },
     input: {
-      layoutValue: layout,
+      layoutValue: options.layout ?? '',
       menuItemTitle: MENU_ITEM_TITLE,
+      pluginId: PLUGIN_ID,
+      shouldUseExtras: options.shouldUseExtras ?? false,
       timeoutInMilliseconds: WAIT_TIMEOUT_IN_MILLISECONDS,
       vaultDirectoryPath: vaultPath
     },

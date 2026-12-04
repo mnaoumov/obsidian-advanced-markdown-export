@@ -48,9 +48,11 @@ const EXPECTED_BOUND_KEYS: (keyof PluginSettings)[] = [
   'shouldCheckLinkedNotesByDefault',
   'shouldCreateZip',
   'shouldIncludeSubfolders',
+  'shouldLogExports',
   'shouldOfferBacklinks',
   'shouldRenderPluginCodeBlocks',
-  'shouldTreatEmbedsAsAttachments'
+  'shouldTreatEmbedsAsAttachments',
+  'shouldWriteContextReadme'
 ];
 
 describe('PluginSettingsTab', () => {
