@@ -25,10 +25,12 @@ import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
 import {
   App,
   Menu,
+  Platform,
   TFile,
   TFolder
 } from 'obsidian-test-mocks/obsidian';
 import {
+  afterEach,
   beforeEach,
   describe,
   expect,
@@ -36,6 +38,7 @@ import {
   vi
 } from 'vitest';
 
+import type { NativePrintToPdf } from './document-export/mobile-pdf-export.ts';
 import type { RenderedNotes } from './document-export/note-renderer.ts';
 import type {
   ExportDestination,
@@ -47,6 +50,10 @@ import type { ExportTarget } from './export-writer.ts';
 
 import { AdvancedMarkdownExportComponent } from './advanced-markdown-export-component.ts';
 import { buildEpubFromNotes } from './document-export/epub-export.ts';
+import {
+  getNativePrintToPdf,
+  printNotesToPdfOnMobile
+} from './document-export/mobile-pdf-export.ts';
 import { renderNotes } from './document-export/note-renderer.ts';
 import { printNotesToPdf } from './document-export/pdf-export.ts';
 import { createExportDestination } from './export-destination/export-destination.ts';
@@ -68,6 +75,11 @@ interface AcceptModalOptions {
   readonly outputPaths?: ReadonlyMap<string, string>;
   readonly receiver?: string;
 }
+
+interface MockPlatform {
+  // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The phone tests switch the platform and switch it back.
+  isDesktopApp: boolean;
+}
 const RENAMED_COPY_TITLE = 'Export a renamed copy';
 
 /*
@@ -86,6 +98,10 @@ vi.mock('./document-export/epub-export.ts', () => ({
   getChapterFileName: (anchorId: string): string => `${anchorId}.xhtml`
 }));
 vi.mock('./document-export/pdf-export.ts', () => ({ printNotesToPdf: vi.fn() }));
+vi.mock('./document-export/mobile-pdf-export.ts', () => ({
+  getNativePrintToPdf: vi.fn(),
+  printNotesToPdfOnMobile: vi.fn()
+}));
 
 describe('AdvancedMarkdownExportComponent', () => {
   let app: App;
@@ -890,6 +906,99 @@ describe('AdvancedMarkdownExportComponent', () => {
 
       expect(renderNotes).not.toHaveBeenCalled();
       expect(writtenFiles.size).toBe(0);
+    });
+
+    describe('PDF on a phone', () => {
+      let nativePrintToPdf: NativePrintToPdf;
+
+      beforeEach(() => {
+        castTo<MockPlatform>(Platform).isDesktopApp = false;
+        nativePrintToPdf = vi.fn<NativePrintToPdf>(() => noopAsync());
+        vi.mocked(getNativePrintToPdf).mockReturnValue(nativePrintToPdf);
+        vi.mocked(printNotesToPdfOnMobile).mockResolvedValue();
+      });
+
+      afterEach(() => {
+        castTo<MockPlatform>(Platform).isDesktopApp = true;
+      });
+
+      it('should hand the rendered notes to the print dialog, ask for no destination and log nothing', async () => {
+        settings.pdfPageSize = PdfPageSize.A5;
+        settings.shouldLogExports = true;
+        acceptModal({ format: ExportFormat.Pdf });
+        await startExportOfA();
+
+        expect(resolveFileMock).not.toHaveBeenCalled();
+        expect(printNotesToPdf).not.toHaveBeenCalled();
+        expect(vi.mocked(renderNotes).mock.calls[0]?.[0].noteHrefResolver('note-1')).toBe('#note-1');
+        expect(vi.mocked(printNotesToPdfOnMobile).mock.calls[0]?.[0]).toMatchObject({ pageSize: 'A5', printToPdf: nativePrintToPdf, title: 'A' });
+        expect(disposeMock).toHaveBeenCalled();
+        expect(progressContents).toEqual(['Rendering 1 note to PDF...', 'Opening the print dialog...']);
+        expect(showNoticeMock).toHaveBeenCalledWith('Sent 1 note to the print dialog. Save as PDF there keeps the file.');
+        expect(await readVaultFile('A.md')).toBe('# A');
+      });
+
+      it('should name the notes whose titles disagree after the print dialog closes', async () => {
+        acceptModal({ format: ExportFormat.Pdf });
+        const disagreement = { fileName: 'A', leadingHeading: 'B', path: 'A.md', titleProperty: null };
+        vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: false, notes: [], titleDisagreements: [disagreement] });
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(noop);
+        await startExportOfA();
+
+        expect(showNoticeMock).toHaveBeenCalledWith(
+          'Sent 1 note to the print dialog. Save as PDF there keeps the file. Titles disagree in 1 note: A.md (file name "A", heading "B").'
+        );
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('disagree'), [disagreement]);
+      });
+
+      it('should report each rendered note in the progress notice', async () => {
+        acceptModal({ format: ExportFormat.Pdf });
+        vi.mocked(renderNotes).mockImplementation((params) => {
+          params.onProgress?.({ processed: 1, total: 1 });
+          return Promise.resolve({ dispose: disposeMock, isCancelled: false, notes: [], titleDisagreements: [] });
+        });
+        await startExportOfA();
+
+        expect(progressContents).toContain('Rendering 1 of 1 note to PDF...');
+      });
+
+      it('should say what failed when the native call rejects', async () => {
+        acceptModal({ format: ExportFormat.Pdf });
+        vi.mocked(printNotesToPdfOnMobile).mockRejectedValue(new Error('A PDF export is already in progress'));
+        vi.spyOn(console, 'error').mockImplementation(noop);
+        await startExportOfA();
+
+        expect(disposeMock).toHaveBeenCalled();
+        expect(showNoticeMock).toHaveBeenCalledWith('Could not print the PDF: A PDF export is already in progress');
+      });
+
+      it('should say what failed when the native call rejects with something other than an error', async () => {
+        acceptModal({ format: ExportFormat.Pdf });
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- The native bridge can reject with a plain string.
+        vi.mocked(printNotesToPdfOnMobile).mockReturnValue(Promise.reject('Printing is not available'));
+        vi.spyOn(console, 'error').mockImplementation(noop);
+        await startExportOfA();
+
+        expect(showNoticeMock).toHaveBeenCalledWith('Could not print the PDF: Printing is not available');
+      });
+
+      it('should print nothing when the rendering was cancelled', async () => {
+        acceptModal({ format: ExportFormat.Pdf });
+        vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: true, notes: [], titleDisagreements: [] });
+        await startExportOfA();
+
+        expect(printNotesToPdfOnMobile).not.toHaveBeenCalled();
+        expect(showNoticeMock).toHaveBeenCalledWith('Cancelled after rendering 0 of 1 note. No PDF was printed.');
+      });
+
+      it('should say which Obsidian it needs when the native call is missing', async () => {
+        acceptModal({ format: ExportFormat.Pdf });
+        vi.mocked(getNativePrintToPdf).mockReturnValue(null);
+        await startExportOfA();
+
+        expect(renderNotes).not.toHaveBeenCalled();
+        expect(showNoticeMock).toHaveBeenCalledWith('PDF export on a phone needs Obsidian 1.15.0 or later.');
+      });
     });
   });
 });
