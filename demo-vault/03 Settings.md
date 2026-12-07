@@ -36,6 +36,8 @@ Open **Settings -> Community plugins -> `Advanced Markdown Export`**. Each optio
   - the name each exported file takes, without its extension. `{{fileName}}` by default, which keeps every name. The tokens are `{{fileName}}`, `{{folderName}}`, `{{noteFileName}}`, `{{noteTitle}}` and `{{date:<format>}}`. It also names an EPUB or a PDF, and the file that **Export a renamed copy** writes. A token the plugin does not know is refused when you type it.
 - `pdfPageSize`
   - the paper size of a PDF export: `A3`, `A4`, `A5`, `Legal`, `Letter` or `Tabloid`. `Letter` by default, as Obsidian's own **Export to PDF**.
+- `noteTitleSource`
+  - where the title a PDF or an EPUB shows above each note comes from, as an order: the first source the note has wins. `HeadingTitleFileName` by default (its leading level-1 heading, then its `title` property, then its file name); also `TitleHeadingFileName`, `HeadingFileName`, `TitleFileName`, `FileName`, and `None`, which adds no title. The title is shown once: a note that opens with a heading saying it gets no second heading above it, where Obsidian's own **Include file name as title** prints it twice. A note whose file name, `title` and leading heading disagree is named in the completion notice, ignoring case, spacing and the characters a file name cannot hold.
 - `outputFolderPath`
   - the vault-relative folder bundles and EPUB books are written to **on mobile**, where there is no system directory picker. Leave it empty to be asked to name one each time. On the desktop it is not read at all: choosing Export opens a directory picker, so the bundle can land anywhere, including outside the vault.
 - `shouldCreateZip`

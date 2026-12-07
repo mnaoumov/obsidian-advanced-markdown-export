@@ -21,6 +21,7 @@ import type { RenderedNotes } from './note-renderer.ts';
 
 import {
   DanglingLinkAction,
+  NoteTitleSource,
   PluginSettings
 } from '../plugin-settings.ts';
 import { renderNotes } from './note-renderer.ts';
@@ -105,6 +106,109 @@ describe('renderNotes', () => {
     expect(result.notes[0]?.element.querySelector('h1')?.textContent).toBe('B');
     expect(getBody(result).textContent).toBe('Body B');
     expect(renderSpy).toHaveBeenCalledWith('Body B', expect.any(HTMLElement), 'B.md');
+  });
+
+  describe('the note title', () => {
+    function mockHeadingRender(): void {
+      mockRender((markdown, el) => {
+        for (const line of markdown.split('\n')) {
+          if (line.trim() === '') {
+            continue;
+          }
+
+          if (line.startsWith('# ')) {
+            el.createEl('h1', { text: line.slice(2) });
+          } else {
+            el.createEl('p', { text: line });
+          }
+        }
+      });
+    }
+
+    function getTitles(result: RenderedNotes): string[] {
+      return [...(result.notes[0]?.element.querySelectorAll('.advanced-markdown-export-document-title') ?? [])].map((el) => el.textContent);
+    }
+
+    function getHeadings(result: RenderedNotes): string[] {
+      return [...(result.notes[0]?.element.querySelectorAll('h1') ?? [])].map((el) => el.textContent);
+    }
+
+    it('should show the title once when title, heading and file name agree', async () => {
+      mockApp.vault.createSync__('Board.md', '---\ntitle: Board\n---\n# Board\nBody');
+      mockHeadingRender();
+
+      const result = await render(['Board.md']);
+
+      expect(getHeadings(result)).toEqual(['Board']);
+      expect(getTitles(result)).toEqual(['Board']);
+      expect(result.notes[0]?.title).toBe('Board');
+      expect(result.titleDisagreements).toEqual([]);
+    });
+
+    it('should take a differing leading heading as the title by default, and report the disagreement', async () => {
+      mockApp.vault.createSync__('Board.md', '# Overview\nBody');
+      mockHeadingRender();
+
+      const result = await render(['Board.md']);
+
+      expect(getHeadings(result)).toEqual(['Overview']);
+      expect(result.notes[0]?.title).toBe('Overview');
+      expect(result.titleDisagreements).toEqual([{ fileName: 'Board', leadingHeading: 'Overview', path: 'Board.md', titleProperty: null }]);
+    });
+
+    it('should add the file name and keep a differing heading as content when the file name is the title', async () => {
+      settings.noteTitleSource = NoteTitleSource.FileName;
+      mockApp.vault.createSync__('Board.md', '# Overview\nBody');
+      mockHeadingRender();
+
+      const result = await render(['Board.md']);
+
+      expect(getHeadings(result)).toEqual(['Board', 'Overview']);
+      expect(getTitles(result)).toEqual(['Board']);
+    });
+
+    it('should take the title property over the file name when there is no heading', async () => {
+      mockApp.vault.createSync__('Board.md', '---\ntitle: The board\n---\nBody');
+      mockHeadingRender();
+
+      const result = await render(['Board.md']);
+
+      expect(getHeadings(result)).toEqual(['The board']);
+      expect(result.titleDisagreements).toEqual([{ fileName: 'Board', leadingHeading: null, path: 'Board.md', titleProperty: 'The board' }]);
+    });
+
+    it('should read the first value of a list title property, and a number', async () => {
+      mockApp.vault.createSync__('A.md', '---\ntitle:\n  - First\n  - Second\n---\nBody');
+      mockApp.vault.createSync__('B.md', '---\ntitle: 42\n---\nBody');
+      mockApp.vault.createSync__('C.md', '---\ntitle: true\n---\nBody');
+      mockHeadingRender();
+
+      const result = await render(['A.md', 'B.md', 'C.md']);
+
+      expect(result.notes.map((note) => note.title)).toEqual(['First', '42', 'C']);
+    });
+
+    it('should not take a heading that is not the first content as the title', async () => {
+      mockApp.vault.createSync__('Board.md', 'Intro\n# Board');
+      mockHeadingRender();
+
+      const result = await render(['Board.md']);
+
+      expect(getHeadings(result)).toEqual(['Board', 'Board']);
+      expect(getTitles(result)).toEqual(['Board']);
+      expect(result.titleDisagreements).toEqual([]);
+    });
+
+    it('should add no title under No added title', async () => {
+      settings.noteTitleSource = NoteTitleSource.None;
+      mockApp.vault.createSync__('Board.md', 'Body');
+      mockHeadingRender();
+
+      const result = await render(['Board.md']);
+
+      expect(getHeadings(result)).toEqual([]);
+      expect(result.notes[0]?.title).toBe('Board');
+    });
   });
 
   it('should report each rendered note, and stop between notes once aborted', async () => {

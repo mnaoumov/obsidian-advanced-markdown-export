@@ -43,6 +43,7 @@ const EXPECTED_BOUND_KEYS: (keyof PluginSettings)[] = [
   'ignoredFolders',
   'ignoredTags',
   'maxTraversalDepth',
+  'noteTitleSource',
   'outputFolderPath',
   'pdfPageSize',
   'renderedCodeBlockLanguages',
