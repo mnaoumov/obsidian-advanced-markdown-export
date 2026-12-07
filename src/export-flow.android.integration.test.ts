@@ -55,6 +55,42 @@ import {
 } from 'vitest';
 
 /**
+ * The registered plugins, reduced to Obsidian's native `App` plugin.
+ */
+// The PDF case swaps the App plugin for a recorder and back, so the registry stays writable.
+type AndroidCapacitorPluginsProbe = Record<string, unknown>;
+
+/**
+ * The Capacitor runtime global on the device, reduced to its registered plugins.
+ */
+interface AndroidCapacitorProbe {
+  readonly Plugins?: AndroidCapacitorPluginsProbe;
+}
+
+/**
+ * The Capacitor global on the device, reduced to the native call a phone PDF goes through, plus the
+ * recorder the PDF case stands in for it. Test-only: the shipped code has its own runtime-absence probe.
+ */
+interface AndroidCapacitorWindow {
+  // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The PDF case installs its recorder and removes it again.
+  __advancedMarkdownExportPdfTest?: PdfRecorderState;
+  readonly Capacitor?: AndroidCapacitorProbe;
+
+  /**
+   * Carried only so the device window is assignable to this view without a cast, which the closures
+   * evaluated on the device cannot import.
+   */
+  readonly document: Document;
+}
+
+/**
+ * Obsidian's native `App` plugin, reduced to the print call.
+ */
+interface AndroidNativeAppPluginProbe {
+  readonly printToPdf?: unknown;
+}
+
+/**
  * A bundle written as a folder, as a test reads it back.
  */
 interface BundleFolder {
@@ -79,6 +115,23 @@ interface EditableSettings {
  */
 interface EditableSettingsComponent {
   readonly editAndSave: (this: void, settingsEditor: (settings: EditableSettings) => void) => Promise<void>;
+}
+
+/**
+ * What the PDF case keeps on the device while its recorder stands in for the native call.
+ */
+interface PdfRecorderState {
+  readonly calls: unknown[];
+  readonly originalApp: AndroidNativeAppPluginProbe;
+}
+
+/**
+ * What the export hands the native print call, as the recorder saw it.
+ */
+interface RecordedPrintOptions {
+  readonly html: string;
+  readonly pageSize: string;
+  readonly title: string;
 }
 
 /**
@@ -122,6 +175,11 @@ interface WithOpenWithDefaultApp {
  * The Format dropdown's value for an EPUB book, `ExportFormat.Epub`.
  */
 const EPUB_FORMAT = 'Epub';
+
+/**
+ * The Format dropdown's value for a PDF document, `ExportFormat.Pdf`.
+ */
+const PDF_FORMAT = 'Pdf';
 const MENU_ITEM_TITLE = 'Export with dependencies';
 const PLUGIN_ID = 'advanced-markdown-export';
 
@@ -321,6 +379,79 @@ describe('Export flow on Android', () => {
     } finally {
       await setSettings({ outputFolderPath: '', shouldCreateZip: false });
       await removeFromVault([outputFolderPath]);
+    }
+  }, TEST_TIMEOUT_IN_MILLISECONDS);
+
+  /*
+   * A phone prints PDF through the native call Obsidian's own mobile Export to PDF uses, which opens the
+   * system print dialog. The case proves the call exists on the device as a function, then stands a
+   * recorder in for it for the export, so the dialog - which no test could close reliably - never opens,
+   * and reads back the one HTML document the export handed over.
+   */
+  it('should hand a PDF to the native print call as one light-theme document', async () => {
+    await evalInObsidian({
+      callback(): void {
+        const capacitorWindow: AndroidCapacitorWindow = window;
+        const plugins = capacitorWindow.Capacitor?.Plugins;
+        const originalApp = plugins?.['App'] as AndroidNativeAppPluginProbe | undefined;
+        if (!plugins || !originalApp || typeof originalApp.printToPdf !== 'function') {
+          throw new Error('This Obsidian has no native App.printToPdf call.');
+        }
+
+        capacitorWindow.__advancedMarkdownExportPdfTest = { calls: [], originalApp };
+        plugins['App'] = {
+          printToPdf: (options: unknown): Promise<void> =>
+            new Promise<void>((resolve) => {
+              capacitorWindow.__advancedMarkdownExportPdfTest?.calls.push(options);
+              resolve();
+            })
+        };
+      },
+      input: {},
+      vaultPath: vaultPath()
+    });
+
+    try {
+      await openExportTree();
+      await selectFormat(PDF_FORMAT);
+      await pressExport();
+
+      const options = await pollInObsidian({
+        input: {},
+        poll(): null | RecordedPrintOptions {
+          const capacitorWindow: AndroidCapacitorWindow = window;
+          return (capacitorWindow.__advancedMarkdownExportPdfTest?.calls[0] as RecordedPrintOptions | undefined) ?? null;
+        },
+        timeoutInMilliseconds: WAIT_TIMEOUT_IN_MILLISECONDS,
+        timeoutMessage: 'the export never reached the native print call',
+        until: (recorded: null | RecordedPrintOptions): recorded is RecordedPrintOptions => recorded !== null,
+        vaultPath: vaultPath()
+      });
+
+      if (options === null) {
+        throw new Error('the export never reached the native print call');
+      }
+
+      expect(options.title).toBe('A');
+      expect(options.pageSize).toBe('Letter');
+      expect(options.html.startsWith('<!doctype html>')).toBe(true);
+      expect(options.html).toContain('class="print theme-light"');
+      expect(options.html).toContain('The root of the worked example.');
+      expect(options.html).not.toContain('<script');
+    } finally {
+      await evalInObsidian({
+        callback(): void {
+          const capacitorWindow: AndroidCapacitorWindow = window;
+          const state = capacitorWindow.__advancedMarkdownExportPdfTest;
+          if (state && capacitorWindow.Capacitor?.Plugins) {
+            capacitorWindow.Capacitor.Plugins['App'] = state.originalApp;
+          }
+
+          delete capacitorWindow.__advancedMarkdownExportPdfTest;
+        },
+        input: {},
+        vaultPath: vaultPath()
+      });
     }
   }, TEST_TIMEOUT_IN_MILLISECONDS);
 });

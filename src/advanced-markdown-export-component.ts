@@ -19,6 +19,7 @@ import {
 import { invokeAsyncSafely } from '@mnaoumov/typescript-lib/async';
 import { basename } from '@mnaoumov/typescript-lib/path';
 import {
+  Platform,
   TFile,
   TFolder
 } from 'obsidian';
@@ -44,6 +45,10 @@ import {
   buildEpubFromNotes,
   getChapterFileName
 } from './document-export/epub-export.ts';
+import {
+  getNativePrintToPdf,
+  printNotesToPdfOnMobile
+} from './document-export/mobile-pdf-export.ts';
 import { renderNotes } from './document-export/note-renderer.ts';
 import { formatNoteTitleDisagreements } from './document-export/note-title.ts';
 import { createExportDestination } from './export-destination/export-destination.ts';
@@ -101,6 +106,11 @@ interface AdvancedMarkdownExportComponentExportDocumentParams {
    */
   readonly rootNote: null | TFile;
   readonly settings: ReadonlyPluginSettings;
+}
+
+interface AdvancedMarkdownExportComponentExportPdfOnMobileParams {
+  readonly exportParams: AdvancedMarkdownExportComponentExportDocumentParams;
+  readonly noteCount: number;
 }
 
 interface AdvancedMarkdownExportComponentLogExportParams {
@@ -225,6 +235,11 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       return false;
     }
 
+    if (isPdf && !Platform.isDesktopApp) {
+      await this.exportPdfOnMobile({ exportParams: params, noteCount });
+      return false;
+    }
+
     const resolvedFile = await params.destination.resolveFile({
       app: this.app,
       bundleName: params.fileName,
@@ -287,6 +302,72 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
     }
 
     return outcome.isWritten;
+  }
+
+  /**
+   * Prints the chosen notes to PDF on a phone, through the system print dialog Obsidian's own mobile
+   * **Export to PDF** uses. The user picks **Save as PDF** and the place there, so no destination is asked
+   * for here. The dialog reports nothing back - a saved PDF and a cancelled dialog look the same - so the
+   * export is never logged as written.
+   */
+  private async exportPdfOnMobile(params: AdvancedMarkdownExportComponentExportPdfOnMobileParams): Promise<void> {
+    const { exportParams, noteCount } = params;
+    const printToPdf = getNativePrintToPdf();
+
+    if (!printToPdf) {
+      this.pluginNoticeComponent.showNotice('PDF export on a phone needs Obsidian 1.15.0 or later.');
+      return;
+    }
+
+    const abortController = new AbortController();
+    const progressNotice = this.pluginNoticeComponent.showNoticeAfterDelay({
+      abortController,
+      content: `Rendering ${formatCount(noteCount, 'note')} to PDF...`
+    });
+
+    let message: string;
+
+    try {
+      const renderedNotes = await renderNotes({
+        abortSignal: abortController.signal,
+        app: this.app,
+        files: exportParams.files,
+        noteHrefResolver: (anchorId): string => `#${anchorId}`,
+        onProgress: ({ processed, total }) => {
+          progressNotice.setContent(`Rendering ${String(processed)} of ${formatCount(total, 'note')} to PDF...`);
+        },
+        settings: exportParams.settings
+      });
+
+      try {
+        if (renderedNotes.isCancelled || abortController.signal.aborted) {
+          message = `Cancelled after rendering ${String(renderedNotes.notes.length)} of ${formatCount(noteCount, 'note')}. No PDF was printed.`;
+        } else {
+          progressNotice.setContent('Opening the print dialog...');
+          await printNotesToPdfOnMobile({
+            notes: renderedNotes.notes,
+            pageSize: exportParams.settings.pdfPageSize,
+            printToPdf,
+            title: exportParams.fileName
+          });
+          if (renderedNotes.titleDisagreements.length > 0) {
+            console.warn('Advanced Markdown Export: the title sources of these notes disagree', renderedNotes.titleDisagreements);
+          }
+
+          const disagreementClause = formatNoteTitleDisagreements(renderedNotes.titleDisagreements);
+          message = `Sent ${formatCount(noteCount, 'note')} to the print dialog. Save as PDF there keeps the file.${disagreementClause === '' ? '' : ` ${disagreementClause}`}`;
+        }
+      } catch (error) {
+        console.error(error);
+        message = `Could not print the PDF: ${error instanceof Error ? error.message : String(error)}`;
+      } finally {
+        renderedNotes.dispose();
+      }
+    } finally {
+      progressNotice.dispose();
+    }
+
+    this.pluginNoticeComponent.showNotice(message);
   }
 
   /**
@@ -609,8 +690,8 @@ function getRootNote(roots: readonly TAbstractFile[]): null | TFile {
 }
 
 /**
- * Prints through Electron, which only the desktop app has - the modal never offers PDF anywhere else. The
- * module is imported dynamically all the same, so the mobile bundle never evaluates it.
+ * Prints through Electron, which only the desktop app has; a phone prints through its system print dialog
+ * instead, in `exportPdfOnMobile`. The module is imported dynamically, so the mobile bundle never evaluates it.
  */
 async function printPdf(notes: readonly RenderedNote[], params: AdvancedMarkdownExportComponentExportDocumentParams): Promise<Uint8Array> {
   const pdfModule = await import('./document-export/pdf-export.ts');

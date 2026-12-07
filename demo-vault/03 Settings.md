@@ -29,7 +29,7 @@ Open **Settings -> Community plugins -> `Advanced Markdown Export`**. Each optio
 - `afterExportAction`
   - what happens once an export is written: `Open` (the default, as Obsidian's own **Export to PDF** opens the PDF it writes), `ShowInFolder` or `DoNothing`. The notice that reports the export offers **Open** and **Show in folder** buttons either way. See [01 Exporting](<./01 Exporting.md>).
 - `exportFormat`
-  - the format the export dialog starts on: `Markdown` (the bundle), `Epub` or `Pdf`. You can still switch it in the dialog for one export. `Pdf` is desktop only; on a phone the dialog starts on `Markdown` instead.
+  - the format the export dialog starts on: `Markdown` (the bundle), `Epub` or `Pdf`. You can still switch it in the dialog for one export. `Pdf` on a phone needs Obsidian 1.15.0 or later; an older phone app starts the dialog on `Markdown` instead.
 - `exportLayout`
   - where the files of a Markdown bundle land: `VaultStructure` (every file at its vault path, the default), `Trimmed` (the parent folders all files share are left out) or `Flat` (every file in one folder). You can still switch it in the dialog for one export. See [01 Exporting](<./01 Exporting.md>).
 - `fileNamePattern`

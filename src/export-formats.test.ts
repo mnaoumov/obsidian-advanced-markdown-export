@@ -1,3 +1,4 @@
+import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { Platform } from 'obsidian';
 import {
@@ -8,6 +9,7 @@ import {
   vi
 } from 'vitest';
 
+import { getNativePrintToPdf } from './document-export/mobile-pdf-export.ts';
 import {
   getAvailableExportFormatOptions,
   getExportFormatOptions,
@@ -31,6 +33,10 @@ vi.mock('obsidian', async (importOriginal) => ({
   Platform: { isDesktopApp: true }
 }));
 
+vi.mock('./document-export/mobile-pdf-export.ts', () => ({
+  getNativePrintToPdf: vi.fn()
+}));
+
 function setIsDesktopApp(isDesktopApp: boolean): void {
   castTo<MockIsDesktopApp>(Platform).isDesktopApp = isDesktopApp;
 }
@@ -38,6 +44,7 @@ function setIsDesktopApp(isDesktopApp: boolean): void {
 describe('export formats', () => {
   beforeEach(() => {
     setIsDesktopApp(true);
+    vi.mocked(getNativePrintToPdf).mockReturnValue(null);
   });
 
   it('should list every format, Markdown first', () => {
@@ -49,7 +56,16 @@ describe('export formats', () => {
     expect(getExportFormatOptions().size).toBe(3);
   });
 
-  it('should offer PDF on the desktop app only', () => {
+  it('should offer PDF on a phone whose Obsidian has the native print call', () => {
+    setIsDesktopApp(false);
+    vi.mocked(getNativePrintToPdf).mockReturnValue(async () => {
+      await noopAsync();
+    });
+    expect([...getAvailableExportFormatOptions().keys()]).toEqual([ExportFormat.Markdown, ExportFormat.Epub, ExportFormat.Pdf]);
+    expect(resolveAvailableExportFormat(ExportFormat.Pdf)).toBe(ExportFormat.Pdf);
+  });
+
+  it('should offer PDF on the desktop app, and on no phone without the native print call', () => {
     expect(getAvailableExportFormatOptions().has(ExportFormat.Pdf)).toBe(true);
     setIsDesktopApp(false);
     expect([...getAvailableExportFormatOptions().keys()]).toEqual([ExportFormat.Markdown, ExportFormat.Epub]);

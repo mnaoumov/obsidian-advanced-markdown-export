@@ -37,7 +37,7 @@ export enum ExportFormat {
   Markdown = 'Markdown',
 
   /**
-   * One `.pdf` document, a note per page run. Desktop only: it is printed by Electron.
+   * One `.pdf` document, a note per page run. Printed by Electron on desktop, and by the system print dialog on a phone (Obsidian 1.15.0 or later).
    */
   Pdf = 'Pdf'
 }

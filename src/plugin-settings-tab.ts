@@ -61,7 +61,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
-        desc: 'The format the export dialog starts on. You can still switch it there for one export. PDF is desktop only.',
+        desc: 'The format the export dialog starts on. You can still switch it there for one export. PDF on a phone needs Obsidian 1.15.0 or later.',
         name: 'Export format',
         render: (setting) => {
           setting.addTypedDropdown((typedDropdown) => {

@@ -115,7 +115,7 @@ Three extras help when the export goes to someone else:
 The **Format** dropdown under the tree decides what the selection becomes. **Markdown files** is the bundle described above. The other two turn the checked notes into a single document, rendered the way Reading view shows them:
 
 - **EPUB book** — a chapter per note, in tree order, with a table of contents. Images the notes embed are packed into the book. Works on every platform.
-- **PDF document** — each note starts on a new page, printed in the light theme with your theme and snippets applied, on the **PDF page size** you chose. Desktop only, because it is Electron that prints it; on a phone the dropdown does not offer it.
+- **PDF document** — each note starts on a new page, printed in the light theme with your theme and snippets applied, on the **PDF page size** you chose. On a phone it opens the system print dialog, where **Save as PDF** saves the file and picks where it goes; that needs Obsidian 1.15.0 or later, and an older phone app does not offer the format.
 
 When you export a single note as an EPUB book, that note's properties describe the book, each falling back on its own when it is missing:
 

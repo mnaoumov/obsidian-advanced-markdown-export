@@ -1,5 +1,6 @@
 import { Platform } from 'obsidian';
 
+import { getNativePrintToPdf } from './document-export/mobile-pdf-export.ts';
 import {
   ExportFormat,
   ExportLayout
@@ -53,14 +54,15 @@ const EXPORT_FORMAT_ENTRIES: readonly (readonly [ExportFormat, string])[] = [
 const EXPORT_FORMAT_LABELS: ReadonlyMap<ExportFormat, string> = new Map(EXPORT_FORMAT_ENTRIES);
 
 /**
- * The formats this platform can produce. PDF needs Electron to print it, so a phone never sees it.
+ * The formats this platform can produce. PDF is printed by Electron on desktop and by the system print
+ * dialog on a phone, which mobile Obsidian reaches only from 1.15.0.
  *
  * @returns The available formats with their labels.
  */
 export function getAvailableExportFormatOptions(): Map<ExportFormat, string> {
   const options = getExportFormatOptions();
 
-  if (!Platform.isDesktopApp) {
+  if (!Platform.isDesktopApp && !getNativePrintToPdf()) {
     options.delete(ExportFormat.Pdf);
   }
 
