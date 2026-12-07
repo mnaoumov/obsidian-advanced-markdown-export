@@ -11,6 +11,7 @@ import {
 import type { ExportTarget } from '../export-writer.ts';
 import type {
   ExportDestination,
+  ExportResultOpener,
   ResolvedExportFile,
   ResolvedExportTarget,
   ResolveExportFileParams,
@@ -70,6 +71,7 @@ export class DesktopExportDestination implements ExportDestination {
 
     return {
       description: filePath,
+      opener: createDesktopOpener(filePath),
       write: (data: Uint8Array): Promise<void> => writeFileCreatingFolder(filePath, data),
       writeSidecar: (extension: string, data: Uint8Array): Promise<void> => writeFileCreatingFolder(`${filePath}.${extension}`, data)
     };
@@ -93,6 +95,7 @@ export class DesktopExportDestination implements ExportDestination {
       const archivePath = `${bundlePath}.zip`;
       return {
         description: archivePath,
+        opener: createDesktopOpener(archivePath),
         target: new ZipExportTarget({
           sink: (archive: Uint8Array): Promise<void> => writeFileCreatingFolder(archivePath, archive)
         })
@@ -101,9 +104,35 @@ export class DesktopExportDestination implements ExportDestination {
 
     return {
       description: bundlePath,
+      opener: createDesktopOpener(bundlePath),
       target: new DesktopFolderExportTarget(bundlePath)
     };
   }
+}
+
+/**
+ * Opens a written path through Electron's `shell`, as Obsidian's own **Open in default app** and
+ * **Show in system explorer** do. A folder opens in the file manager, a file in the app registered for its
+ * type.
+ *
+ * `openPath` does not reject when it fails: it resolves with the error text, empty on success, so that is
+ * turned into a rejection here for the caller to report.
+ */
+function createDesktopOpener(path: string): ExportResultOpener {
+  return {
+    open: async (): Promise<void> => {
+      // eslint-disable-next-line obsidian-dev-toolkit/prefer-active-window -- Electron is reached through the main window, which always has `electron`.
+      const errorMessage = await window.electron.remote.shell.openPath(path);
+      if (errorMessage !== '') {
+        throw new Error(errorMessage);
+      }
+    },
+    showInFolder: (): Promise<void> => {
+      // eslint-disable-next-line obsidian-dev-toolkit/prefer-active-window -- Electron is reached through the main window, which always has `electron`.
+      window.electron.remote.shell.showItemInFolder(path);
+      return noopAsync();
+    }
+  };
 }
 
 /**

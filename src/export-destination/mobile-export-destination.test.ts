@@ -1,4 +1,6 @@
+import { revealInFileExplorer } from '@mnaoumov/obsidian-lib/file-explorer';
 import { prompt } from '@mnaoumov/obsidian-lib/modals/prompt';
+import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { unzipSync } from 'fflate';
 import { App } from 'obsidian-test-mocks/obsidian';
 import {
@@ -14,8 +16,16 @@ import type { ResolvedExportTarget } from './export-destination.ts';
 import { PluginSettings } from '../plugin-settings.ts';
 import { MobileExportDestination } from './mobile-export-destination.ts';
 
-// The one place the flow waits for a human, and the only thing stubbed here.
+interface OpenWithDefaultApp {
+  // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The test installs the system hand-off on the mock app.
+  openWithDefaultApp: (path: string) => void;
+}
+
+// The one place the flow waits for a human.
 vi.mock('@mnaoumov/obsidian-lib/modals/prompt', () => ({ prompt: vi.fn() }));
+
+// The file explorer is a core plugin the mock app does not run, so revealing in it is only checked as a hand-off.
+vi.mock('@mnaoumov/obsidian-lib/file-explorer', () => ({ revealInFileExplorer: vi.fn() }));
 
 describe('MobileExportDestination', () => {
   let app: App;
@@ -116,6 +126,42 @@ describe('MobileExportDestination', () => {
 
     expect(resolved?.description).toBe('A.zip');
     expect(app.vault.getFileByPath('A.zip')).not.toBeNull();
+  });
+
+  it('should open a bundle folder by revealing it in the file explorer, with no separate folder view', async () => {
+    settings.outputFolderPath = 'Exports';
+    const resolved = await resolveTarget();
+    await resolved?.target.writeFile('A.md', new TextEncoder().encode('# A'));
+    await resolved?.target.finish();
+
+    await resolved?.opener.open();
+
+    expect(vi.mocked(revealInFileExplorer).mock.calls[0]?.[0].abstractFile.path).toBe('Exports/A');
+    expect(resolved?.opener.showInFolder).toBeNull();
+  });
+
+  it('should hand an archive to the system to open, and reveal it in the file explorer', async () => {
+    settings.outputFolderPath = 'Exports';
+    settings.shouldCreateZip = true;
+    // The mock app has no `openWithDefaultApp`, which only the real app wires to the system.
+    const openWithDefaultAppMock = vi.fn<(path: string) => void>();
+    castTo<OpenWithDefaultApp>(app.asOriginalType__()).openWithDefaultApp = openWithDefaultAppMock;
+    const resolved = await resolveTarget();
+    await resolved?.target.writeFile('A.md', new TextEncoder().encode('# A'));
+    await resolved?.target.finish();
+
+    await resolved?.opener.open();
+    await resolved?.opener.showInFolder?.();
+
+    expect(openWithDefaultAppMock).toHaveBeenCalledWith('Exports/A.zip');
+    expect(vi.mocked(revealInFileExplorer).mock.calls[0]?.[0].abstractFile.path).toBe('Exports/A.zip');
+  });
+
+  it('should refuse to reveal what is not in the vault', async () => {
+    settings.outputFolderPath = 'Exports';
+    const resolved = await resolveTarget();
+
+    await expect(resolved?.opener.open()).rejects.toThrow('Exports/A is not in the vault.');
   });
 
   describe('a single-file export', () => {

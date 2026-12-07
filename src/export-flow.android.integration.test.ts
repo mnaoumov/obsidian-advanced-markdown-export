@@ -63,9 +63,11 @@ interface BundleFolder {
 }
 
 /**
- * The two settings this suite writes, as the editor closure sees them.
+ * The settings this suite writes, as the editor closure sees them.
  */
 interface EditableSettings {
+  // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The settings editor picks what happens after each export.
+  afterExportAction: string;
   // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The settings editor assigns the destination for each test.
   outputFolderPath: string;
   // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The settings editor selects folder or ZIP output for each test.
@@ -88,6 +90,32 @@ interface EditableSettingsComponent {
  */
 interface SettingsEditablePlugin {
   readonly pluginSettingsComponent: EditableSettingsComponent;
+}
+
+/**
+ * What a case asks {@link setSettings} for. **After export** is left at Do nothing unless a case asks,
+ * because its default, Open, would hand each result to another Android app and take Obsidian out of the
+ * foreground for the cases after it.
+ */
+interface SettingsInput {
+  readonly afterExportAction?: string;
+  readonly outputFolderPath: string;
+  readonly shouldCreateZip: boolean;
+}
+
+/**
+ * The app's system hand-off, with the paths the shadow installed by {@link shadowOpenWithDefaultApp} saw.
+ */
+interface ShadowedOpenWithDefaultApp {
+  readonly openedPaths?: string[];
+}
+
+/**
+ * The app reduced to the hand-off the shadow replaces.
+ */
+interface WithOpenWithDefaultApp {
+  // eslint-disable-next-line typescript-dev-toolkit/readonly-interface-members -- The shadow is installed and removed as an own property.
+  openWithDefaultApp?: ((path: string) => void) & ShadowedOpenWithDefaultApp;
 }
 
 /**
@@ -190,13 +218,17 @@ describe('Export flow on Android', () => {
     const archivePath = `${bundleName}.zip`;
 
     try {
-      await setSettings({ outputFolderPath: '', shouldCreateZip: true });
+      await setSettings({ afterExportAction: 'Open', outputFolderPath: '', shouldCreateZip: true });
+      await shadowOpenWithDefaultApp();
       await openExportTree();
       await pressExport();
       await waitForPrompt();
       await answerPrompt(bundleName);
 
       expect(await waitForExportDestination()).toBe(archivePath);
+
+      // After export says Open, so the archive was handed to the system once, as the vault path the app opens.
+      expect(await restoreOpenWithDefaultApp()).toEqual([archivePath]);
 
       /*
        * Read the archive back and unzip it in NODE. This is the assertion that proves `zipSync` really
@@ -206,6 +238,7 @@ describe('Export flow on Android', () => {
       const archive = unzipSync(await readVaultBinary(archivePath));
       expect(sorted(Object.keys(archive))).toStrictEqual(sorted(EXPECTED_BUNDLE_PATHS));
     } finally {
+      await restoreOpenWithDefaultApp();
       await setSettings({ outputFolderPath: '', shouldCreateZip: false });
       await removeFromVault([archivePath]);
     }
@@ -546,6 +579,27 @@ async function removeFromVault(paths: string[]): Promise<void> {
 }
 
 /**
+ * Removes the shadow {@link shadowOpenWithDefaultApp} installed, putting the app's own method back.
+ *
+ * @returns The paths the shadow was asked to open, or none when no shadow was installed.
+ */
+async function restoreOpenWithDefaultApp(): Promise<string[]> {
+  return evalInObsidian({
+    callback({ app }): string[] {
+      const appWithShadow = app as WithOpenWithDefaultApp;
+      if (!Object.hasOwn(appWithShadow, 'openWithDefaultApp')) {
+        return [];
+      }
+
+      const openedPaths = appWithShadow.openWithDefaultApp?.openedPaths ?? [];
+      Reflect.deleteProperty(appWithShadow, 'openWithDefaultApp');
+      return openedPaths;
+    },
+    vaultPath: vaultPath()
+  });
+}
+
+/**
  * Picks a format in the open export tree's Format dropdown, and waits for the dropdown to hold it.
  *
  * `change` is what the dropdown component listens for, so setting `.value` alone would leave the modal
@@ -580,7 +634,7 @@ async function selectFormat(format: string): Promise<void> {
  *
  * @param settings - The values to write.
  */
-async function setSettings(settings: EditableSettings): Promise<void> {
+async function setSettings(settings: SettingsInput): Promise<void> {
   await evalInObsidian({
     async callback({ app, pluginId, settings: newSettings }): Promise<void> {
       const plugin: unknown = app.plugins.getPlugin(pluginId);
@@ -589,11 +643,29 @@ async function setSettings(settings: EditableSettings): Promise<void> {
       }
 
       await (plugin as SettingsEditablePlugin).pluginSettingsComponent.editAndSave((currentSettings) => {
+        currentSettings.afterExportAction = newSettings.afterExportAction;
         currentSettings.outputFolderPath = newSettings.outputFolderPath;
         currentSettings.shouldCreateZip = newSettings.shouldCreateZip;
       });
     },
-    input: { pluginId: PLUGIN_ID, settings },
+    input: { pluginId: PLUGIN_ID, settings: { afterExportAction: settings.afterExportAction ?? 'DoNothing', ...settings } },
+    vaultPath: vaultPath()
+  });
+}
+
+/**
+ * Replaces the app's system hand-off with one that only records the path, so **After export** = Open is
+ * seen without another Android app taking the foreground. It is an own property over the prototype's
+ * method, so deleting it restores the original.
+ */
+async function shadowOpenWithDefaultApp(): Promise<void> {
+  await evalInObsidian({
+    callback({ app }): void {
+      const openedPaths: string[] = [];
+      (app as WithOpenWithDefaultApp).openWithDefaultApp = Object.assign((path: string): void => {
+        openedPaths.push(path);
+      }, { openedPaths });
+    },
     vaultPath: vaultPath()
   });
 }
@@ -638,9 +710,10 @@ function vaultPath(): string {
 async function waitForExportDestination(): Promise<string> {
   const noticeText = await pollInObsidian({
     poll(): string {
-      const noticeEl = [...document.querySelectorAll('.notice')]
+      // The message alone: the completion notice carries its Open and Show in file explorer buttons after it.
+      const messageEl = [...document.querySelectorAll('.notice .advanced-markdown-export-notice-message')]
         .find((candidate) => candidate.textContent.includes('Exported '));
-      return noticeEl?.textContent ?? '';
+      return messageEl?.textContent ?? '';
     },
     timeoutInMilliseconds: WAIT_TIMEOUT_IN_MILLISECONDS,
     timeoutMessage: 'the export never reported that it had finished',

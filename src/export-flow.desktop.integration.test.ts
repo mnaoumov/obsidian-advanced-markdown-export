@@ -76,6 +76,7 @@ interface DirectoryDialogResult {
 interface DocumentExportResult {
   readonly base64: string;
   readonly defaultPath: string;
+  readonly openedPaths: string[];
 }
 
 interface EntryPointsResult {
@@ -89,6 +90,7 @@ interface ExportResult {
   readonly copiedText: string;
   readonly exportedNoteContent: string;
   readonly exportedPaths: string[];
+  readonly openedPaths: string[];
   readonly readmeContent: string;
   readonly rowPaths: string[];
   readonly sourceNoteContent: string;
@@ -171,6 +173,10 @@ describe('Export flow', () => {
     // Both targets are in the bundle, so neither link needed rewriting.
     expect(result.exportedNoteContent).toContain('![[Example/Attachments/A1.png]]');
     expect(result.exportedNoteContent).toContain('[[Example/B.md]]');
+
+    // After export defaults to Open, so the bundle folder was handed to the system file manager once.
+    expect(result.openedPaths).toHaveLength(1);
+    expect(result.openedPaths[0]).toMatch(/export-flow-bundle-[\d-]+[\\/]A$/);
   }, TEST_TIMEOUT_IN_MILLISECONDS);
 
   it('should write every file into one folder in the flat layout, its links following the files', async () => {
@@ -213,6 +219,7 @@ describe('Export flow', () => {
     const pdf = Buffer.from(result.base64, 'base64').toString('latin1');
 
     expect(result.defaultPath).toBe('A.pdf');
+    expect(result.openedPaths).toEqual([expect.stringMatching(/document-export-[\d-]+\.pdf$/)]);
     expect(pdf.startsWith('%PDF-')).toBe(true);
     expect(pdf.match(/\/Type\s*\/Page\b/g)?.length).toBe(2);
   }, TEST_TIMEOUT_IN_MILLISECONDS);
@@ -242,6 +249,14 @@ async function runDocumentExportScenario(format: string, extension: string): Pro
       const dialog = window.electron.remote.dialog;
       const originalShowSaveDialog = dialog.showSaveDialog.bind(dialog);
       let defaultPath = '';
+      const shell = window.electron.remote.shell;
+      const originalOpenPath = shell.openPath.bind(shell);
+      const openedPaths: string[] = [];
+      // Shadowed so the default After export action is seen, not acted on: a test run must not launch a viewer.
+      shell.openPath = (path: string): Promise<string> => {
+        openedPaths.push(path);
+        return Promise.resolve('');
+      };
       // Assigned through `Object.assign` because the real method is overloaded, and this stand-in takes only the options form the plugin calls.
       Object.assign(dialog, {
         showSaveDialog: (options: SaveDialogOptions): Promise<SaveDialogResult> => {
@@ -299,10 +314,12 @@ async function runDocumentExportScenario(format: string, extension: string): Pro
 
         return {
           base64: obsidianModule.arrayBufferToBase64(await app.vault.adapter.readBinary(outputFileName)),
-          defaultPath
+          defaultPath,
+          openedPaths
         };
       } finally {
         dialog.showSaveDialog = originalShowSaveDialog;
+        shell.openPath = originalOpenPath;
 
         for (const path of [folderPath, outputFileName]) {
           if (await app.vault.adapter.exists(path)) {
@@ -408,6 +425,15 @@ async function runExportScenario(options: ExportScenarioOptions = {}): Promise<E
           canceled: false,
           filePaths: [`${vaultDirectoryPath}/${exportFolderName}`]
         });
+
+      const shell = window.electron.remote.shell;
+      const originalOpenPath = shell.openPath.bind(shell);
+      const openedPaths: string[] = [];
+      // Shadowed so the default After export action is seen, not acted on: a test run must not open a file manager.
+      shell.openPath = (path: string): Promise<string> => {
+        openedPaths.push(path);
+        return Promise.resolve('');
+      };
 
       const plugin: unknown = app.plugins.getPlugin(pluginId);
       const settingsComponent = (plugin as SettingsEditablePlugin).pluginSettingsComponent;
@@ -551,12 +577,14 @@ async function runExportScenario(options: ExportScenarioOptions = {}): Promise<E
           copiedText: clipboard.writtenTexts.join('\n'),
           exportedNoteContent: await app.vault.adapter.read(exportedNotePath),
           exportedPaths,
+          openedPaths,
           readmeContent: shouldUseExtras ? await app.vault.adapter.read(`${exportFolderName}/A/README.md`) : '',
           rowPaths,
           sourceNoteContent: await app.vault.adapter.read('Example/A.md')
         };
       } finally {
         dialog.showOpenDialog = originalShowOpenDialog;
+        shell.openPath = originalOpenPath;
         clipboard.restore();
         await settingsComponent.editAndSave((settings) => {
           settings.shouldLogExports = false;

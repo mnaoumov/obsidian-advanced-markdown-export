@@ -1,7 +1,9 @@
 import type { App } from 'obsidian';
 
+import { revealInFileExplorer } from '@mnaoumov/obsidian-lib/file-explorer';
 import { getOrCreateFolder } from '@mnaoumov/obsidian-lib/file-system';
 import { prompt } from '@mnaoumov/obsidian-lib/modals/prompt';
+import { noopAsync } from '@mnaoumov/typescript-lib/function';
 import {
   dirname,
   join
@@ -9,6 +11,7 @@ import {
 
 import type {
   ExportDestination,
+  ExportResultOpener,
   ResolvedExportFile,
   ResolvedExportTarget,
   ResolveExportFileParams,
@@ -46,6 +49,7 @@ export class MobileExportDestination implements ExportDestination {
     const filePath = params.extension === '' ? outputPath : `${outputPath}.${params.extension}`;
     return {
       description: filePath,
+      opener: createVaultFileOpener(params.app, filePath),
       write: (data: Uint8Array): Promise<void> => writeVaultFile(params.app, filePath, data),
       writeSidecar: (extension: string, data: Uint8Array): Promise<void> => writeVaultFile(params.app, `${filePath}.${extension}`, data)
     };
@@ -62,6 +66,7 @@ export class MobileExportDestination implements ExportDestination {
       const archivePath = `${outputFolderPath}.zip`;
       return {
         description: archivePath,
+        opener: createVaultFileOpener(params.app, archivePath),
         target: new ZipExportTarget({
           sink: (archive: Uint8Array): Promise<void> => writeVaultFile(params.app, archivePath, archive)
         })
@@ -70,12 +75,32 @@ export class MobileExportDestination implements ExportDestination {
 
     return {
       description: outputFolderPath,
+      opener: {
+        open: (): Promise<void> => revealVaultPath(params.app, outputFolderPath),
+        showInFolder: null
+      },
       target: new VaultFolderExportTarget({
         app: params.app,
         bundleFolderPath: outputFolderPath
       })
     };
   }
+}
+
+/**
+ * Opens a file written into the vault. `openWithDefaultApp` is what Obsidian's own **Open in default
+ * app** calls, and on a phone it hands the file to the system: the app registered for its type opens it.
+ * Showing it in its folder means the file explorer, since a phone has no file manager to reveal it in.
+ */
+function createVaultFileOpener(app: App, filePath: string): ExportResultOpener {
+  return {
+    // Typed as returning nothing; it reports its own failure in a notice.
+    open: (): Promise<void> => {
+      app.openWithDefaultApp(filePath);
+      return noopAsync();
+    },
+    showInFolder: (): Promise<void> => revealVaultPath(app, filePath)
+  };
 }
 
 /**
@@ -101,6 +126,19 @@ async function resolveOutputPath(params: ResolveExportTargetParams): Promise<nul
       title: 'Where should the export go?'
     })
     : join(params.settings.outputFolderPath, params.bundleName);
+}
+
+/**
+ * Reveals a written file or folder in the file explorer.
+ */
+async function revealVaultPath(app: App, path: string): Promise<void> {
+  const abstractFile = app.vault.getAbstractFileByPath(path);
+
+  if (!abstractFile) {
+    throw new Error(`${path} is not in the vault.`);
+  }
+
+  await revealInFileExplorer({ abstractFile, app });
 }
 
 /**

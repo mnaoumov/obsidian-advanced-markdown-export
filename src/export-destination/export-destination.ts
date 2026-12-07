@@ -27,6 +27,25 @@ export interface ExportDestination {
 }
 
 /**
+ * Opens what an export wrote, for the completion notice's buttons and the **After export** setting.
+ */
+export interface ExportResultOpener {
+  /**
+   * Opens the result with the system's default app: a folder in the file manager, a file in the app that
+   * handles its type.
+   *
+   * @returns A {@link Promise} that resolves once the open was handed over, or rejects when it failed.
+   */
+  readonly open: () => Promise<void>;
+
+  /**
+   * Shows the result selected in the folder that holds it, or `null` where that would only repeat
+   * {@link ExportResultOpener.open} - a folder in the vault, whose only view is the file explorer.
+   */
+  readonly showInFolder: (() => Promise<void>) | null;
+}
+
+/**
  * A single file an export is written to.
  */
 export interface ResolvedExportFile {
@@ -34,6 +53,11 @@ export interface ResolvedExportFile {
    * Where the file is being written, for the completion notice.
    */
   readonly description: string;
+
+  /**
+   * Opens the file once it is written.
+   */
+  readonly opener: ExportResultOpener;
 
   /**
    * Writes the file, creating its folder when it is missing.
@@ -62,6 +86,11 @@ export interface ResolvedExportTarget {
    * Where the bundle is being written, for the completion notice.
    */
   readonly description: string;
+
+  /**
+   * Opens the bundle once it is written: its folder, or its archive.
+   */
+  readonly opener: ExportResultOpener;
 
   /**
    * The target that writes it.
