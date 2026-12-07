@@ -13,6 +13,7 @@ import {
 
 import type { ExportProgressListener } from '../export-writer.ts';
 import type { ReadonlyPluginSettings } from '../plugin-settings.ts';
+import type { NoteTitleDisagreement } from './note-title.ts';
 
 import {
   DEFAULT_SETTLE_IN_MILLISECONDS,
@@ -20,11 +21,21 @@ import {
   waitForDomToSettle
 } from '../code-block-renderer.ts';
 import { DanglingLinkAction } from '../plugin-settings.ts';
+import {
+  chooseNoteTitle,
+  hasLeadingLevel1Heading,
+  hasNoteTitleDisagreement
+} from './note-title.ts';
 
 /**
  * Elements that are controls rather than content: copy buttons, fold arrows, the "open link" icon of an
  * embed. None of them means anything on paper or in a book.
  */
+/**
+ * The class of the heading that carries a note's title, whether added or the note's own.
+ */
+const TITLE_CLASS = 'advanced-markdown-export-document-title';
+
 const CONTROL_SELECTOR = [
   'button',
   'input:not([type="checkbox"])',
@@ -60,7 +71,7 @@ export interface RenderedNote {
   readonly file: TFile;
 
   /**
-   * The note's title, its base name.
+   * The note's title, chosen by the **Note title** setting.
    */
   readonly title: string;
 }
@@ -84,6 +95,11 @@ export interface RenderedNotes {
    * The notes, in export order.
    */
   readonly notes: readonly RenderedNote[];
+
+  /**
+   * The rendered notes whose file name, `title` property and leading heading disagree.
+   */
+  readonly titleDisagreements: readonly NoteTitleDisagreement[];
 }
 
 /**
@@ -117,7 +133,7 @@ export interface RenderNotesParams {
   readonly onProgress?: ExportProgressListener;
 
   /**
-   * The settings, read for the dangling-link policy.
+   * The settings, read for the dangling-link policy and the note title.
    */
   readonly settings: ReadonlyPluginSettings;
 
@@ -146,7 +162,10 @@ interface PolicyParams {
  *
  * Each note is rendered with `MarkdownRenderer.render` into a host attached off-screen, and taken once its
  * DOM has gone quiet: plugins such as `Dataview` render after `render` resolves, and Obsidian has no
- * render-complete signal. Its frontmatter is left out and its base name becomes its `h1`.
+ * render-complete signal. Its frontmatter is left out, and its title is chosen by the **Note title**
+ * setting and shown once: a leading level-1 heading that already says it is marked as the title, and
+ * otherwise a heading carrying it is added above the note. A note whose file name, `title` property and
+ * leading heading disagree is listed in {@link RenderedNotes.titleDisagreements}.
  *
  * Then the links are settled, because a document has no vault to resolve them in. A link to a note in the
  * export points at that note inside the document. A link or embed whose target is not in it obeys the
@@ -169,6 +188,7 @@ export async function renderNotes(params: RenderNotesParams): Promise<RenderedNo
   const component = new Component();
   component.load();
   const notes: RenderedNote[] = [];
+  const titleDisagreements: NoteTitleDisagreement[] = [];
   let isCancelled = false;
 
   function dispose(): void {
@@ -186,7 +206,6 @@ export async function renderNotes(params: RenderNotesParams): Promise<RenderedNo
       const anchorId = getAnchorId(index);
       const element = hostEl.createDiv({ cls: 'advanced-markdown-export-document-note markdown-preview-view markdown-rendered' });
       element.id = anchorId;
-      element.createEl('h1', { cls: 'advanced-markdown-export-document-title', text: file.basename });
       const bodyEl = element.createDiv({ cls: 'advanced-markdown-export-document-body' });
       const content = await params.app.vault.read(file);
       const settled = waitForDomToSettle(
@@ -194,8 +213,29 @@ export async function renderNotes(params: RenderNotesParams): Promise<RenderedNo
         params.settleInMilliseconds ?? DEFAULT_SETTLE_IN_MILLISECONDS,
         params.timeoutInMilliseconds ?? DEFAULT_TIMEOUT_IN_MILLISECONDS
       );
-      await MarkdownRenderer.render(params.app, content.slice(getFrontMatterInfo(content).contentStart), bodyEl, file.path, component);
+      const body = content.slice(getFrontMatterInfo(content).contentStart);
+      await MarkdownRenderer.render(params.app, body, bodyEl, file.path, component);
       await settled;
+
+      const leadingHeadingEl = hasLeadingLevel1Heading(body) ? bodyEl.querySelector('h1') : null;
+      const candidates = {
+        fileName: file.basename,
+        leadingHeading: leadingHeadingEl ? leadingHeadingEl.textContent.trim() : null,
+        titleProperty: getTitleProperty(params.app, file)
+      };
+      const titleChoice = chooseNoteTitle(candidates, params.settings.noteTitleSource);
+
+      if (titleChoice.shouldMarkLeadingHeading) {
+        leadingHeadingEl?.addClass(TITLE_CLASS);
+      }
+
+      if (titleChoice.shouldAddHeading) {
+        bodyEl.before(createEl('h1', { cls: TITLE_CLASS, text: titleChoice.title }));
+      }
+
+      if (hasNoteTitleDisagreement(candidates)) {
+        titleDisagreements.push({ ...candidates, path: file.path });
+      }
 
       for (const controlEl of bodyEl.querySelectorAll(CONTROL_SELECTOR)) {
         controlEl.remove();
@@ -211,7 +251,7 @@ export async function renderNotes(params: RenderNotesParams): Promise<RenderedNo
       };
       applyEmbedPolicy(bodyEl, policyParams);
       applyLinkPolicy(bodyEl, policyParams);
-      notes.push({ anchorId, element, file, title: file.basename });
+      notes.push({ anchorId, element, file, title: titleChoice.title });
       params.onProgress?.({ processed: notes.length, total: noteFiles.length });
     }
   } catch (error) {
@@ -222,7 +262,8 @@ export async function renderNotes(params: RenderNotesParams): Promise<RenderedNo
   return {
     dispose,
     isCancelled,
-    notes
+    notes,
+    titleDisagreements
   };
 }
 
@@ -285,6 +326,12 @@ function applyLinkPolicy(bodyEl: HTMLElement, params: PolicyParams): void {
 
 function getAnchorId(index: number): string {
   return `note-${String(index + 1)}`;
+}
+
+function getTitleProperty(app: App, file: TFile): null | string {
+  const title: unknown = app.metadataCache.getFileCache(file)?.frontmatter?.['title'];
+  const value = Array.isArray(title) ? title[0] : title;
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : null;
 }
 
 function resolveLinkTarget(linkText: string, params: PolicyParams): null | TFile {

@@ -45,6 +45,7 @@ import {
   getChapterFileName
 } from './document-export/epub-export.ts';
 import { renderNotes } from './document-export/note-renderer.ts';
+import { formatNoteTitleDisagreements } from './document-export/note-title.ts';
 import { createExportDestination } from './export-destination/export-destination.ts';
 import {
   appendExportLogLine,
@@ -540,7 +541,16 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
     }
 
     await params.resolvedFile.write(data);
-    return { isWritten: true, message: `Exported ${formatCount(noteCount, 'note')} to ${params.resolvedFile.description}` };
+
+    if (renderedNotes.titleDisagreements.length > 0) {
+      console.warn('Advanced Markdown Export: the title sources of these notes disagree', renderedNotes.titleDisagreements);
+    }
+
+    const disagreementClause = formatNoteTitleDisagreements(renderedNotes.titleDisagreements);
+    return {
+      isWritten: true,
+      message: `Exported ${formatCount(noteCount, 'note')} to ${params.resolvedFile.description}${disagreementClause === '' ? '' : `. ${disagreementClause}`}`
+    };
   }
 }
 

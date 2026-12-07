@@ -16,7 +16,10 @@ import type {
 } from 'obsidian';
 
 import { setTimeoutAsync } from '@mnaoumov/typescript-lib/async';
-import { noopAsync } from '@mnaoumov/typescript-lib/function';
+import {
+  noop,
+  noopAsync
+} from '@mnaoumov/typescript-lib/function';
 import { castTo } from '@mnaoumov/typescript-lib/object-utils';
 import { strictProxy } from '@mnaoumov/typescript-test-toolkit/strict-proxy';
 import {
@@ -721,7 +724,7 @@ describe('AdvancedMarkdownExportComponent', () => {
 
     beforeEach(() => {
       disposeMock = vi.fn();
-      vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: false, notes: [] });
+      vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: false, notes: [], titleDisagreements: [] });
       vi.mocked(buildEpubFromNotes).mockResolvedValue(new Uint8Array([1]));
       vi.mocked(printNotesToPdf).mockResolvedValue(new Uint8Array([2]));
     });
@@ -756,11 +759,22 @@ describe('AdvancedMarkdownExportComponent', () => {
       expect(openMock).toHaveBeenCalledTimes(1);
     });
 
+    it('should name the notes whose titles disagree in the completion notice, and log them', async () => {
+      acceptModal({ format: ExportFormat.Epub });
+      const disagreement = { fileName: 'A', leadingHeading: 'B', path: 'A.md', titleProperty: null };
+      vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: false, notes: [], titleDisagreements: [disagreement] });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(noop);
+      await startExportOfA();
+
+      expect(getNoticeMessages()).toContain('Exported 1 note to Book. Titles disagree in 1 note: A.md (file name "A", heading "B").');
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('disagree'), [disagreement]);
+    });
+
     it('should report each rendered note in the progress notice', async () => {
       acceptModal({ format: ExportFormat.Epub });
       vi.mocked(renderNotes).mockImplementation((params) => {
         params.onProgress?.({ processed: 1, total: 1 });
-        return Promise.resolve({ dispose: disposeMock, isCancelled: false, notes: [] });
+        return Promise.resolve({ dispose: disposeMock, isCancelled: false, notes: [], titleDisagreements: [] });
       });
       await startExportOfA();
 
@@ -770,7 +784,7 @@ describe('AdvancedMarkdownExportComponent', () => {
 
     it('should write no document when the rendering was cancelled, and say so', async () => {
       acceptModal({ format: ExportFormat.Epub });
-      vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: true, notes: [] });
+      vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: true, notes: [], titleDisagreements: [] });
       await startExportOfA();
 
       expect(buildEpubFromNotes).not.toHaveBeenCalled();
@@ -851,7 +865,7 @@ describe('AdvancedMarkdownExportComponent', () => {
 
       expect(await readVaultFile('A.md')).toContain('exported as an EPUB book with 1 file (A.md)\n');
 
-      vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: true, notes: [] });
+      vi.mocked(renderNotes).mockResolvedValue({ dispose: disposeMock, isCancelled: true, notes: [], titleDisagreements: [] });
       app.vault.createSync__('B.md', '# B');
       const menu = createMenu();
       fileMenuHandlers[0]?.(castTo<MenuOriginal>(menu), createNote('B.md'), 'file-explorer');

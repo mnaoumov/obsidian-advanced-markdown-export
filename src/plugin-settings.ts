@@ -63,6 +63,47 @@ export enum ExportLayout {
 }
 
 /**
+ * Where the title a PDF or an EPUB shows above each note comes from, as an order of sources: the first
+ * one the note has wins. Stored by value.
+ *
+ * The leading heading is a level-1 heading that is the first content after the frontmatter. Whichever
+ * source wins, the title is shown once: a leading heading that already carries it is the title, and no
+ * heading is added above it.
+ */
+export enum NoteTitleSource {
+  /**
+   * The file name only.
+   */
+  FileName = 'FileName',
+
+  /**
+   * The leading heading, else the file name.
+   */
+  HeadingFileName = 'HeadingFileName',
+
+  /**
+   * The leading heading, else the `title` property, else the file name. The default, because the leading
+   * heading is what the note itself shows its reader.
+   */
+  HeadingTitleFileName = 'HeadingTitleFileName',
+
+  /**
+   * No title is added. The note's own headings are all the document shows.
+   */
+  None = 'None',
+
+  /**
+   * The `title` property, else the file name.
+   */
+  TitleFileName = 'TitleFileName',
+
+  /**
+   * The `title` property, else the leading heading, else the file name.
+   */
+  TitleHeadingFileName = 'TitleHeadingFileName'
+}
+
+/**
  * The paper sizes Electron's `printToPDF` knows by name.
  */
 export enum PdfPageSize {
@@ -160,6 +201,11 @@ export class PluginSettings {
    */
   /* eslint-disable-next-line no-magic-numbers -- In plugin settings magic numbers are allowed. */
   public maxTraversalDepth = 10;
+
+  /**
+   * Where the title a PDF or an EPUB shows above each note comes from.
+   */
+  public noteTitleSource: NoteTitleSource = NoteTitleSource.HeadingTitleFileName;
 
   /**
    * Where bundles are written. Empty means ask every time.

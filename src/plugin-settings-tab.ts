@@ -11,8 +11,21 @@ import {
 import {
   AfterExportAction,
   DanglingLinkAction,
+  NoteTitleSource,
   PdfPageSize
 } from './plugin-settings.ts';
+
+/**
+ * The **Note title** dropdown's options, in the order the dropdown lists them.
+ */
+const NOTE_TITLE_SOURCE_OPTIONS: readonly (readonly [NoteTitleSource, string])[] = [
+  [NoteTitleSource.HeadingTitleFileName, 'Leading heading, then title property, then file name'],
+  [NoteTitleSource.TitleHeadingFileName, 'Title property, then leading heading, then file name'],
+  [NoteTitleSource.HeadingFileName, 'Leading heading, then file name'],
+  [NoteTitleSource.TitleFileName, 'Title property, then file name'],
+  [NoteTitleSource.FileName, 'File name'],
+  [NoteTitleSource.None, 'No added title']
+];
 
 export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
   protected override getSettingDefinitionItems(): SettingDefinitionItem[] {
@@ -100,6 +113,16 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         render: (setting) => {
           setting.addNumber(($number) => {
             this.bind({ propertyName: 'maxTraversalDepth', valueComponent: $number });
+          });
+        }
+      }),
+      this.settingEx({
+        desc: 'Where the title a PDF or an EPUB shows above each note comes from: the first source the note has wins. The leading heading is a level-1 heading that opens the note. The title is shown once: when the leading heading already says it, no heading is added. A note whose file name, title property and leading heading disagree is named in the completion notice.',
+        name: 'Note title',
+        render: (setting) => {
+          setting.addTypedDropdown((typedDropdown) => {
+            typedDropdown.addOptions(new Map(NOTE_TITLE_SOURCE_OPTIONS));
+            this.bind({ propertyName: 'noteTitleSource', valueComponent: typedDropdown });
           });
         }
       }),

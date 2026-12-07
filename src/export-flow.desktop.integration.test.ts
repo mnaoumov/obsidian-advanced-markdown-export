@@ -212,6 +212,11 @@ describe('Export flow', () => {
     expect(chapterA).toContain('src="media/media-1.png"');
     expect(chapterA).toContain('href="note-2.xhtml"');
     expect(chapterA).toContain('Alpha body');
+
+    // Each title shows once: A's own heading says its file name, and B's own heading is its title.
+    const chapterB = strFromU8(entries['OEBPS/text/note-2.xhtml'] ?? new Uint8Array());
+    expect(chapterA.match(/<h1\b[^>]*>[^<]*/g)).toEqual([expect.stringMatching(/advanced-markdown-export-document-title.*>A$/)]);
+    expect(chapterB.match(/<h1\b[^>]*>[^<]*/g)).toEqual([expect.stringMatching(/advanced-markdown-export-document-title.*>Beta$/)]);
   }, TEST_TIMEOUT_IN_MILLISECONDS);
 
   it('should print a PDF with each note starting on its own page', async () => {
@@ -269,7 +274,7 @@ async function runDocumentExportScenario(format: string, extension: string): Pro
         await app.vault.createFolder(folderPath);
         await app.vault.createBinary(`${folderPath}/A1.png`, new Uint8Array([137, 80, 78, 71]).buffer);
         await app.vault.create(`${folderPath}/B.md`, '# Beta\n\nBeta body\n');
-        const noteA = await app.vault.create(`${folderPath}/A.md`, `Alpha body\n\n![[${folderPath}/A1.png]]\n\n[[${folderPath}/B.md]]\n`);
+        const noteA = await app.vault.create(`${folderPath}/A.md`, `# A\n\nAlpha body\n\n![[${folderPath}/A1.png]]\n\n[[${folderPath}/B.md]]\n`);
 
         await waitUntil({
           message: 'the metadata cache never picked up the fixture note',
