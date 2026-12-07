@@ -26,6 +26,8 @@ Open **Settings -> Community plugins -> `Advanced Markdown Export`**. Each optio
 
 ## What gets written
 
+- `afterExportAction`
+  - what happens once an export is written: `Open` (the default, as Obsidian's own **Export to PDF** opens the PDF it writes), `ShowInFolder` or `DoNothing`. The notice that reports the export offers **Open** and **Show in folder** buttons either way. See [01 Exporting](<./01 Exporting.md>).
 - `exportFormat`
   - the format the export dialog starts on: `Markdown` (the bundle), `Epub` or `Pdf`. You can still switch it in the dialog for one export. `Pdf` is desktop only; on a phone the dialog starts on `Markdown` instead.
 - `exportLayout`

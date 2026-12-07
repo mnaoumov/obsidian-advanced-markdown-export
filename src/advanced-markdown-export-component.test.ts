@@ -36,6 +36,7 @@ import {
 import type { RenderedNotes } from './document-export/note-renderer.ts';
 import type {
   ExportDestination,
+  ExportResultOpener,
   ResolvedExportTarget
 } from './export-destination/export-destination.ts';
 import type { ExportForest } from './export-forest.ts';
@@ -46,8 +47,10 @@ import { buildEpubFromNotes } from './document-export/epub-export.ts';
 import { renderNotes } from './document-export/note-renderer.ts';
 import { printNotesToPdf } from './document-export/pdf-export.ts';
 import { createExportDestination } from './export-destination/export-destination.ts';
+import { EXPORTED_NOTICE_MESSAGE_CLASS } from './export-result-notice.ts';
 import { showExportTreeModal } from './modals/export-tree-modal.ts';
 import {
+  AfterExportAction,
   ExportFormat,
   ExportLayout,
   PdfPageSize,
@@ -86,6 +89,9 @@ describe('AdvancedMarkdownExportComponent', () => {
   let commands: Command[];
   let fileMenuHandlers: FileMenuEventHandler[];
   let filesMenuHandlers: FilesMenuEventHandler[];
+  let openMock: ExportResultOpener['open'];
+  let opener: ExportResultOpener;
+  let showInFolderMock: () => Promise<void>;
   let resolveFileMock: ExportDestination['resolveFile'];
   let resolveTargetMock: ExportDestination['resolveTarget'];
   let settings: PluginSettings;
@@ -107,6 +113,9 @@ describe('AdvancedMarkdownExportComponent', () => {
     progressDisposeCount = 0;
     showNoticeMock = vi.fn<PluginNoticeComponent['showNotice']>();
     writtenFiles = new Map<string, Uint8Array>();
+    openMock = vi.fn<ExportResultOpener['open']>().mockResolvedValue();
+    showInFolderMock = vi.fn<() => Promise<void>>().mockResolvedValue();
+    opener = { open: openMock, showInFolder: showInFolderMock };
 
     // Cancelled by default, so a test that only cares about the roots stops right after the modal.
     vi.mocked(showExportTreeModal).mockResolvedValue(null);
@@ -121,11 +130,13 @@ describe('AdvancedMarkdownExportComponent', () => {
     resolveTargetMock = vi.fn<ExportDestination['resolveTarget']>().mockResolvedValue(
       {
         description: 'Bundle',
+        opener,
         target
       } satisfies ResolvedExportTarget
     );
     resolveFileMock = vi.fn<ExportDestination['resolveFile']>().mockResolvedValue({
       description: 'Book',
+      opener,
       write: (data) => {
         writtenFiles.set('Book', data);
         return noopAsync();
@@ -229,6 +240,17 @@ describe('AdvancedMarkdownExportComponent', () => {
     return app.vault.adapter.read(path);
   }
 
+  /**
+   * The message of every notice shown, without the buttons a completion notice carries after it.
+   */
+  function getNoticeMessages(): string[] {
+    return vi.mocked(showNoticeMock).mock.calls.map(([message]) =>
+      typeof message === 'string'
+        ? message
+        : message.querySelector(`.${EXPORTED_NOTICE_MESSAGE_CLASS}`)?.textContent ?? message.textContent
+    );
+  }
+
   function getMenuItemTitles(menu: Menu): (DocumentFragment | string)[] {
     return menu.menuItems__.map((item) => item.title__);
   }
@@ -301,7 +323,7 @@ describe('AdvancedMarkdownExportComponent', () => {
 
       expect(vi.mocked(resolveFileMock).mock.calls[0]?.[0]).toMatchObject({ bundleName: 'Passport renewal - Scan', extension: 'pdf', formatName: 'PDF' });
       expect(writtenFiles.get('Book')).toEqual(new Uint8Array([1, 2]));
-      expect(showNoticeMock).toHaveBeenCalledWith('Exported Scan.pdf to Book');
+      expect(getNoticeMessages()).toContain('Exported Scan.pdf to Book');
     });
 
     it('should take its sidecar signature along under the same new name', async () => {
@@ -312,7 +334,7 @@ describe('AdvancedMarkdownExportComponent', () => {
 
       expect(vi.mocked(resolveFileMock).mock.calls[0]?.[0].bundleName).toBe('Scan');
       expect(writtenFiles.get('Book.p7s')).toEqual(new Uint8Array([9]));
-      expect(showNoticeMock).toHaveBeenCalledWith('Exported Scan.pdf to Book, with Scan.pdf.p7s');
+      expect(getNoticeMessages()).toContain('Exported Scan.pdf to Book, with Scan.pdf.p7s');
     });
 
     it('should write nothing when the save dialog is cancelled', async () => {
@@ -433,7 +455,31 @@ describe('AdvancedMarkdownExportComponent', () => {
       await startExportOfA();
 
       expect([...writtenFiles.keys()]).toEqual(['A.md']);
-      expect(showNoticeMock).toHaveBeenCalledWith('Exported 1 file to Bundle');
+      expect(getNoticeMessages()).toContain('Exported 1 file to Bundle');
+    });
+
+    it('should open the written bundle by default, as Obsidian opens a PDF it exported', async () => {
+      acceptModal();
+      await startExportOfA();
+
+      expect(openMock).toHaveBeenCalledTimes(1);
+      expect(showInFolderMock).not.toHaveBeenCalled();
+    });
+
+    it('should show the bundle in its folder, or leave it, as After export says', async () => {
+      acceptModal();
+      settings.afterExportAction = AfterExportAction.ShowInFolder;
+      await startExportOfA();
+
+      expect(showInFolderMock).toHaveBeenCalledTimes(1);
+      expect(openMock).not.toHaveBeenCalled();
+
+      vi.clearAllMocks();
+      settings.afterExportAction = AfterExportAction.DoNothing;
+      await startExportOfA();
+
+      expect(openMock).not.toHaveBeenCalled();
+      expect(showInFolderMock).not.toHaveBeenCalled();
     });
 
     it('should hand the modal the layout and the pattern, and write each file where the modal planned it', async () => {
@@ -544,7 +590,7 @@ describe('AdvancedMarkdownExportComponent', () => {
           return noopAsync();
         }
       };
-      vi.mocked(resolveTargetMock).mockResolvedValue({ description: 'Bundle', target });
+      vi.mocked(resolveTargetMock).mockResolvedValue({ description: 'Bundle', opener, target });
       createComponent();
       app.vault.createSync__('A.md', '# A');
       app.vault.createSync__('B.md', '# B');
@@ -555,7 +601,8 @@ describe('AdvancedMarkdownExportComponent', () => {
 
       expect([...writtenFiles.keys()]).toEqual(['A.md']);
       expect(showNoticeMock).toHaveBeenCalledWith('Cancelled after writing 1 of 2 files to Bundle. The files written so far are kept.');
-      expect(showNoticeMock).not.toHaveBeenCalledWith(expect.stringContaining('Exported '));
+      expect(getNoticeMessages().some((message) => message.startsWith('Exported '))).toBe(false);
+      expect(openMock).not.toHaveBeenCalled();
     });
 
     it('should hand the modal the bundle name and the README and log settings', async () => {
@@ -573,7 +620,7 @@ describe('AdvancedMarkdownExportComponent', () => {
 
       expect([...writtenFiles.keys()]).toEqual(['A.md', 'README.md']);
       expect(new TextDecoder().decode(writtenFiles.get('README.md'))).toContain('- [A](<A.md>) - picked for export');
-      expect(showNoticeMock).toHaveBeenCalledWith('Exported 1 file to Bundle');
+      expect(getNoticeMessages()).toContain('Exported 1 file to Bundle');
     });
 
     it('should log the export in the note after writing it, so the copy never carries the line', async () => {
@@ -596,7 +643,7 @@ describe('AdvancedMarkdownExportComponent', () => {
           return noopAsync();
         }
       };
-      vi.mocked(resolveTargetMock).mockResolvedValue({ description: 'Bundle', target });
+      vi.mocked(resolveTargetMock).mockResolvedValue({ description: 'Bundle', opener, target });
       createComponent();
       app.vault.createSync__('A.md', '# A');
       app.vault.createSync__('B.md', '# B');
@@ -705,7 +752,8 @@ describe('AdvancedMarkdownExportComponent', () => {
       expect(writtenFiles.get('Book')).toEqual(new Uint8Array([1]));
       expect(disposeMock).toHaveBeenCalled();
       expect(progressContents).toEqual(['Rendering 1 note to EPUB...', 'Writing the EPUB...']);
-      expect(showNoticeMock).toHaveBeenCalledWith('Exported 1 note to Book');
+      expect(getNoticeMessages()).toContain('Exported 1 note to Book');
+      expect(openMock).toHaveBeenCalledTimes(1);
     });
 
     it('should report each rendered note in the progress notice', async () => {
@@ -729,6 +777,7 @@ describe('AdvancedMarkdownExportComponent', () => {
       expect(writtenFiles.size).toBe(0);
       expect(disposeMock).toHaveBeenCalled();
       expect(showNoticeMock).toHaveBeenCalledWith('Cancelled after rendering 0 of 1 note. No EPUB was written.');
+      expect(openMock).not.toHaveBeenCalled();
     });
 
     it('should write no document when Cancel is pressed while it is built', async () => {

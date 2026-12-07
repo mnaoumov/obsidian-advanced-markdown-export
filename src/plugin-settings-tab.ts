@@ -9,6 +9,7 @@ import {
   getExportLayoutOptions
 } from './export-formats.ts';
 import {
+  AfterExportAction,
   DanglingLinkAction,
   PdfPageSize
 } from './plugin-settings.ts';
@@ -16,6 +17,21 @@ import {
 export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
   protected override getSettingDefinitionItems(): SettingDefinitionItem[] {
     return [
+      this.settingEx({
+        desc: 'What happens once an export is written. The notice that reports it offers Open and Show in folder either way.',
+        name: 'After export',
+        render: (setting) => {
+          setting.addTypedDropdown((typedDropdown) => {
+            const map = new Map<AfterExportAction, string>([
+              [AfterExportAction.DoNothing, 'Do nothing'],
+              [AfterExportAction.Open, 'Open the result'],
+              [AfterExportAction.ShowInFolder, 'Show it in its folder']
+            ]);
+            typedDropdown.addOptions(map);
+            this.bind({ propertyName: 'afterExportAction', valueComponent: typedDropdown });
+          });
+        }
+      }),
       this.settingEx({
         desc: 'What happens to a link pointing at a file you left out of the export.',
         name: 'Dangling links',

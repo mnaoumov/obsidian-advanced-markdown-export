@@ -35,6 +35,7 @@ interface BindOptionsExtension {
  * adding a setting without a row - or a row without a setting - fails loudly on the count assertion too.
  */
 const EXPECTED_BOUND_KEYS: (keyof PluginSettings)[] = [
+  'afterExportAction',
   'danglingLinkAction',
   'exportFormat',
   'exportLayout',

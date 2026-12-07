@@ -44,7 +44,10 @@ describe('DesktopExportDestination', () => {
   let app: App;
   let destination: DesktopExportDestination;
   let outputDirectoryPath: string;
+  let openPathMock: ReturnType<typeof vi.fn>;
   let settings: PluginSettings;
+  let shell: object;
+  let showItemInFolderMock: ReturnType<typeof vi.fn>;
   let showOpenDialogMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
@@ -60,7 +63,10 @@ describe('DesktopExportDestination', () => {
         filePaths: [outputDirectoryPath]
       } satisfies ElectronOpenDialogReturnValue
     );
-    setElectron(castTo<ElectronModule>({ remote: { dialog: { showOpenDialog: showOpenDialogMock } } }));
+    openPathMock = vi.fn().mockResolvedValue('');
+    showItemInFolderMock = vi.fn();
+    shell = { openPath: openPathMock, showItemInFolder: showItemInFolderMock };
+    setElectron(castTo<ElectronModule>({ remote: { dialog: { showOpenDialog: showOpenDialogMock }, shell } }));
   });
 
   afterEach(async () => {
@@ -122,6 +128,33 @@ describe('DesktopExportDestination', () => {
     expect(await resolveTarget()).toBeNull();
   });
 
+  it('should open the bundle folder in the file manager, or show it in its parent', async () => {
+    const resolved = await resolveTarget();
+    const bundlePath = join(outputDirectoryPath, 'A');
+
+    await resolved?.opener.open();
+    expect(openPathMock).toHaveBeenCalledWith(bundlePath);
+
+    await resolved?.opener.showInFolder?.();
+    expect(showItemInFolderMock).toHaveBeenCalledWith(bundlePath);
+  });
+
+  // `openPath` reports a failure by resolving with its text, never by rejecting.
+  it('should reject when the system could not open the result', async () => {
+    openPathMock.mockResolvedValue('No application is associated');
+    const resolved = await resolveTarget();
+
+    await expect(resolved?.opener.open()).rejects.toThrow('No application is associated');
+  });
+
+  it('should open the archive itself when ZIP is on', async () => {
+    settings.shouldCreateZip = true;
+    const resolved = await resolveTarget();
+
+    await resolved?.opener.open();
+    expect(openPathMock).toHaveBeenCalledWith(join(outputDirectoryPath, 'A.zip'));
+  });
+
   it('should write a single archive when ZIP is on', async () => {
     settings.shouldCreateZip = true;
     const resolved = await resolveTarget();
@@ -145,7 +178,7 @@ describe('DesktopExportDestination', () => {
           filePath: join(outputDirectoryPath, 'Nested', 'A.pdf')
         } satisfies ElectronSaveDialogReturnValue
       );
-      setElectron(castTo<ElectronModule>({ remote: { dialog: { showSaveDialog: showSaveDialogMock } } }));
+      setElectron(castTo<ElectronModule>({ remote: { dialog: { showSaveDialog: showSaveDialogMock }, shell } }));
     });
 
     async function resolveFile(): Promise<null | ResolvedExportFile> {
@@ -168,6 +201,17 @@ describe('DesktopExportDestination', () => {
       }));
       expect(resolved?.description).toBe(join(outputDirectoryPath, 'Nested', 'A.pdf'));
       expect(await readFile(join(outputDirectoryPath, 'Nested', 'A.pdf'))).toEqual(Buffer.from([37, 80]));
+    });
+
+    it('should open the written file with its app, or show it in its folder', async () => {
+      const resolved = await resolveFile();
+      const filePath = join(outputDirectoryPath, 'Nested', 'A.pdf');
+
+      await resolved?.opener.open();
+      await resolved?.opener.showInFolder?.();
+
+      expect(openPathMock).toHaveBeenCalledWith(filePath);
+      expect(showItemInFolderMock).toHaveBeenCalledWith(filePath);
     });
 
     it('should write a sidecar beside the file under the same name', async () => {

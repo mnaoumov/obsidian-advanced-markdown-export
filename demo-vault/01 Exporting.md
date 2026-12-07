@@ -137,3 +137,9 @@ Links are settled for a document that has no vault around it. A link to another 
 On the desktop, choosing **Export** opens a system directory picker, so the bundle can land anywhere — including outside your vault. An EPUB or a PDF gets the system save dialog instead, named by the **File name pattern** applied to what you exported. A folder fills `{{fileName}}` and `{{noteTitle}}` with its own name, and a multi-selection with `Export`.
 
 On mobile there is no such picker, so the bundle goes to a vault-relative folder instead: the **Output folder** setting if you have set one, otherwise a folder you are asked to name once per export. Turn on **Create a ZIP archive** and you get a single `.zip` instead of a folder, on either platform. An EPUB lands in the same place, as `<name>.epub`.
+
+## After the export
+
+Once the export is written it opens, as Obsidian's own **Export to PDF** opens the PDF it writes. On the desktop a bundle folder opens in your file manager, and a ZIP, an EPUB or a PDF opens in the app your system uses for it. On mobile the file goes to the app that opens its type, and a bundle folder is revealed in the file explorer.
+
+The **After export** setting picks something else: **Show it in its folder** shows the result selected in the folder that holds it, and **Do nothing** leaves it alone. Whatever it says, the notice reporting the export carries an **Open** and a **Show in folder** button, so the other choice is one click away while the notice is up. A cancelled export opens nothing.

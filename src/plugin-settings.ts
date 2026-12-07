@@ -1,6 +1,28 @@
 import type { ReadonlyDeep } from 'type-fest';
 
 /**
+ * What happens once an export has been written. Stored by value. Whichever it is, the completion notice
+ * still offers its Open and Show in folder buttons.
+ */
+export enum AfterExportAction {
+  /**
+   * Nothing: the notice's buttons are the only way to the result.
+   */
+  DoNothing = 'DoNothing',
+
+  /**
+   * Open the result with the system's default app - a folder in the file manager, a PDF in the PDF
+   * viewer. The default, because Obsidian's own **Export to PDF** always opens what it wrote.
+   */
+  Open = 'Open',
+
+  /**
+   * Show the result selected in its folder.
+   */
+  ShowInFolder = 'ShowInFolder'
+}
+
+/**
  * What the export produces. Stored by value, so it needs no serializer of its own.
  */
 export enum ExportFormat {
@@ -95,6 +117,11 @@ export class DanglingLinkAction {
 }
 
 export class PluginSettings {
+  /**
+   * What happens once an export has been written.
+   */
+  public afterExportAction: AfterExportAction = AfterExportAction.Open;
+
   /**
    * What happens to a link pointing at a file the user left out of the export.
    */

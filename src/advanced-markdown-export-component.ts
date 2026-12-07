@@ -63,6 +63,7 @@ import {
   getRootNamingTokens,
   SIDECAR_EXTENSIONS
 } from './export-naming.ts';
+import { showExportedNotice } from './export-result-notice.ts';
 import { exportBundle } from './export-writer.ts';
 import { showExportTreeModal } from './modals/export-tree-modal.ts';
 import { ExportFormat } from './plugin-settings.ts';
@@ -272,7 +273,18 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       progressNotice.dispose();
     }
 
-    this.pluginNoticeComponent.showNotice(outcome.message);
+    if (outcome.isWritten) {
+      await showExportedNotice({
+        afterExportAction: params.settings.afterExportAction,
+        description: resolvedFile.description,
+        message: outcome.message,
+        opener: resolvedFile.opener,
+        pluginNoticeComponent: this.pluginNoticeComponent
+      });
+    } else {
+      this.pluginNoticeComponent.showNotice(outcome.message);
+    }
+
     return outcome.isWritten;
   }
 
@@ -311,7 +323,13 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
     }
 
     const sidecarClause = sidecars.length === 0 ? '' : `, with ${sidecars.map((sidecar) => sidecar.name).join(', ')}`;
-    this.pluginNoticeComponent.showNotice(`Exported ${file.name} to ${resolvedFile.description}${sidecarClause}`);
+    await showExportedNotice({
+      afterExportAction: settings.afterExportAction,
+      description: resolvedFile.description,
+      message: `Exported ${file.name} to ${resolvedFile.description}${sidecarClause}`,
+      opener: resolvedFile.opener,
+      pluginNoticeComponent: this.pluginNoticeComponent
+    });
   }
 
   private handleFileMenu(menu: Menu, abstractFile: TAbstractFile): void {
@@ -469,15 +487,21 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
       progressNotice.dispose();
     }
 
-    this.pluginNoticeComponent.showNotice(
-      result.isCancelled
-        ? `Cancelled after writing ${String(result.writtenCount)} of ${formatCount(fileCount, 'file')} to ${resolvedTarget.description}. The files written so far are kept.`
-        : `Exported ${formatCount(fileCount, 'file')} to ${resolvedTarget.description}`
-    );
-
-    if (!result.isCancelled) {
-      await this.logExport({ choice, roots, settings });
+    if (result.isCancelled) {
+      this.pluginNoticeComponent.showNotice(
+        `Cancelled after writing ${String(result.writtenCount)} of ${formatCount(fileCount, 'file')} to ${resolvedTarget.description}. The files written so far are kept.`
+      );
+      return;
     }
+
+    await showExportedNotice({
+      afterExportAction: settings.afterExportAction,
+      description: resolvedTarget.description,
+      message: `Exported ${formatCount(fileCount, 'file')} to ${resolvedTarget.description}`,
+      opener: resolvedTarget.opener,
+      pluginNoticeComponent: this.pluginNoticeComponent
+    });
+    await this.logExport({ choice, roots, settings });
   }
 
   /**
