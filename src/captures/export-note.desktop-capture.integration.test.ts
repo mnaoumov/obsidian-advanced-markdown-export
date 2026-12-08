@@ -145,12 +145,13 @@ beforeAll(async () => {
       const cache = note ? app.metadataCache.getFileCache(note) : null;
       return (cache?.embeds?.length ?? 0) === 2 && (cache?.links?.length ?? 0) === 2 && app.workspace.getActiveFile()?.path === notePath;
     },
-    async start({ app, notePath }): Promise<void> {
+    async start({ app, lib: { useVaultConfig }, notePath }): Promise<void> {
       // The Files pane is where the export starts, so it is open; the right sidebar gives its room to the note.
       app.workspace.rightSplit.collapse();
       app.workspace.leftSplit.expand();
       // The note's own heading titles it, so the inline title would print the name twice.
-      app.vault.setConfig('showInlineTitle', false);
+      // The capture vault is thrown away after the run, so the override is never restored.
+      await useVaultConfig({ values: { showInlineTitle: false } });
       app.updateInlineTitleDisplay();
       const fileExplorerLeaf = app.workspace.getLeavesOfType('file-explorer')[0];
       if (fileExplorerLeaf) {
