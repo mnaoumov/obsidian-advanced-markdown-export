@@ -138,6 +138,10 @@ On the desktop, choosing **Export** opens a system directory picker, so the bund
 
 On mobile there is no such picker, so the bundle goes to a vault-relative folder instead: the **Output folder** setting if you have set one, otherwise a folder you are asked to name once per export. Turn on **Create a ZIP archive** and you get a single `.zip` instead of a folder, on either platform. An EPUB lands in the same place, as `<name>.epub`.
 
+## A long export
+
+A long export shows its progress in a notice with a **Cancel** button: the files written so far, or the notes rendered so far for an EPUB or a PDF. **Cancel** stops between files, never in the middle of one. A bundle keeps the files already written, and a ZIP is written with them. An EPUB or a PDF is written only once every note is rendered, so a cancelled one writes nothing.
+
 ## After the export
 
 Once the export is written it opens, as Obsidian's own **Export to PDF** opens the PDF it writes. On the desktop a bundle folder opens in your file manager, and a ZIP, an EPUB or a PDF opens in the app your system uses for it. On mobile the file goes to the app that opens its type, and a bundle folder is revealed in the file explorer.

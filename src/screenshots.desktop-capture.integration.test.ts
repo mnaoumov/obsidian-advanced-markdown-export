@@ -119,13 +119,14 @@ beforeAll(async () => {
       const cache = app.metadataCache.getFileCache(noteA);
       return (cache?.embeds?.length ?? 0) > 0 && (cache?.links?.length ?? 0) > 0;
     },
-    start({ app }): void {
+    async start({ app, lib: { useVaultConfig } }): Promise<void> {
       // The modal is the subject, not the file explorer, so the sidebar is collapsed to give it the frame.
       app.workspace.leftSplit.collapse();
 
       // The example note's own `# A` heading already titles it, so Obsidian's inline title renders the
       // name twice. Setting the config alone changes nothing on screen; the applier is what re-renders.
-      app.vault.setConfig('showInlineTitle', false);
+      // The capture vault is thrown away after the run, so the override is never restored.
+      await useVaultConfig({ values: { showInlineTitle: false } });
       app.updateInlineTitleDisplay();
     },
     timeoutInMilliseconds: WAIT_TIMEOUT_IN_MILLISECONDS,

@@ -161,7 +161,7 @@ beforeAll(async () => {
       const cache = app.metadataCache.getFileCache(noteA);
       return (cache?.embeds?.length ?? 0) > 0 && (cache?.links?.length ?? 0) > 0;
     },
-    start({ app, fontSizeInPixels }): void {
+    async start({ app, fontSizeInPixels, lib: { useVaultConfig } }): Promise<void> {
       app.changeTheme('obsidian');
 
       /*
@@ -170,13 +170,12 @@ beforeAll(async () => {
        *
        * Smaller type so the deeper trees fit the frame - see `MOBILE_FONT_SIZE_IN_PIXELS`. Setting the
        * config alone changes nothing on screen; the applier is what re-renders.
+       *
+       * The example note's own `# A` heading already titles it, so Obsidian's inline title renders the
+       * name twice. The capture vault is thrown away after the run, so the override is never restored.
        */
-      app.vault.setConfig('baseFontSize', fontSizeInPixels);
+      await useVaultConfig({ values: { baseFontSize: fontSizeInPixels, showInlineTitle: false } });
       app.updateFontSize();
-
-      // The example note's own `# A` heading already titles it, so Obsidian's inline title renders the
-      // name twice.
-      app.vault.setConfig('showInlineTitle', false);
       app.updateInlineTitleDisplay();
     },
     timeoutInMilliseconds: WAIT_TIMEOUT_IN_MILLISECONDS,
