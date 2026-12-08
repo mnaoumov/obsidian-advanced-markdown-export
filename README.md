@@ -2,97 +2,78 @@
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/mnaoumov) [![GitHub release](https://img.shields.io/github/v/release/mnaoumov/obsidian-advanced-markdown-export)](https://github.com/mnaoumov/obsidian-advanced-markdown-export/releases) [![Obsidian downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%27advanced-markdown-export%27%5D.downloads&label=Obsidian%20downloads)](https://community.obsidian.md/plugins/advanced-markdown-export) [![Minimum Obsidian version](https://img.shields.io/github/manifest-json/minAppVersion/mnaoumov/obsidian-advanced-markdown-export?label=Obsidian)](https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/main/manifest.json) [![Coverage: 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/mnaoumov/obsidian-advanced-markdown-export)
 
-Send someone a note and it arrives broken: the images are missing and every `[[link]]` is dead. Copying the whole folder over-shares, and copying just the `.md` under-shares. This plugin walks the note's dependencies for you and shows them as a tree of checkboxes, so you decide exactly what travels with it — then writes the bundle out with its links still working.
+Exports a note together with the files it depends on, picked in a tree of checkboxes, and writes the bundle with its links still working.
 
 <!-- markdownlint-disable MD033 -->
 
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-desktop-1.png"><img src="images/screenshots/screenshot-desktop-1.png" alt="Attachments arrive checked, linked notes do not" width="600"></a>
-
-<details>
-<summary>More screenshots</summary>
-
-<div>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-desktop-2.png"><img src="images/screenshots/screenshot-desktop-2.png" alt="Tick a linked note and it expands one level deeper" width="600"></a>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-desktop-3.png"><img src="images/screenshots/screenshot-desktop-3.png" alt="Listed once, and mirrored wherever it repeats" width="600"></a>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-desktop-4.png"><img src="images/screenshots/screenshot-desktop-4.png" alt="Export a folder and every note in it is a root" width="600"></a>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-desktop-5.png"><img src="images/screenshots/screenshot-desktop-5.png" alt="Bulk selection, without ticking a hundred boxes" width="600"></a>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-mobile-1.png"><img src="images/screenshots/screenshot-mobile-1.png" alt="Attachments arrive checked, linked notes do not" width="270"></a>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-mobile-2.png"><img src="images/screenshots/screenshot-mobile-2.png" alt="Tick a linked note and it expands one level deeper" width="270"></a>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-mobile-3.png"><img src="images/screenshots/screenshot-mobile-3.png" alt="Listed once, and mirrored wherever it repeats" width="270"></a>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-mobile-4.png"><img src="images/screenshots/screenshot-mobile-4.png" alt="Export a folder and every note in it is a root" width="270"></a>
-<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-mobile-5.png"><img src="images/screenshots/screenshot-mobile-5.png" alt="No folder picker on a phone, so it asks" width="270"></a>
-</div>
-
-</details>
+<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/films/export-note.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/mnaoumov/obsidian-advanced-markdown-export/HEAD/images/films/export-note.png"><img src="images/films/export-note.gif" alt="A note is right-clicked in the Files pane and exported with dependencies: its pictures arrive ticked in the tree, a linked note is ticked and brings its receipt, and Export writes five files to a folder" width="600"></picture></a>
 
 <!-- markdownlint-enable MD033 -->
 
-## Demo vault
+- Attachments arrive ticked and linked notes wait, so you decide how deep the export goes, one tick at a time.
+- Links between exported files keep working, and links to files you left out follow a policy you choose.
+- Start from a note, a selection, a folder or the whole vault, on desktop and on mobile.
+- Write a folder, a ZIP, an EPUB book or a PDF document from the same selection.
 
-**The documentation is a demo vault.** Every feature has a note that explains what it does, with a worked example graph you can export yourself.
+## Quick start
 
-**[Start reading here](<./demo-vault/00 Start.md>)** — it is plain markdown, so it works on `GitHub` with nothing installed.
+1. Install the plugin from [the official Community Plugins repository](https://community.obsidian.md/plugins/advanced-markdown-export) and enable it.
+2. Right-click a note in the Files pane and choose `Export with dependencies`, tick what should travel with it, and press `Export`.
 
-A copy of the vault ships with every release. You can access it via any of the following:
+The documentation is an interactive demo vault, with a worked example graph to export yourself. You can open it by:
 
-1. Running the `Advanced Markdown Export: Open demo vault` command, on desktop. The command is not available on mobile, so use the next option there.
-2. Downloading `advanced-markdown-export-demo-vault.zip` from the [Releases](https://github.com/mnaoumov/obsidian-advanced-markdown-export/releases). It unzips into a single `advanced-markdown-export-demo-vault-<version>` folder.
-3. Browsing its source in [`demo-vault/`](./demo-vault/README.md) in this repository.
+1. [Browsing it online](https://mnaoumov.dev/obsidian-advanced-markdown-export/), with nothing installed.
+2. Running the `Advanced Markdown Export: Open demo vault` command, on desktop.
+3. Downloading `advanced-markdown-export-demo-vault.zip` from the [Releases](https://github.com/mnaoumov/obsidian-advanced-markdown-export/releases).
 
-## What it does
+## Feature tour
 
-**Attachments and linked notes are not the same thing, so they do not get the same default.** An embedded image is part of the note; a linked note is a separate document you may or may not want to hand over. So attachments arrive **checked** and linked notes arrive **unchecked**:
+### A tree of what the note depends on
 
-```text
-[x] A.md
-  [x] A1.jpg
-  [x] A2.jpg
+Attachments are part of a note, so they arrive ticked; a linked note is a separate document, so it arrives unticked. Tick one and it expands, with the same rule one level deeper, and untick it to take back what it brought in. A file reached twice is listed once and mirrored where it repeats, and a live count and size sit above the tree.
 
-  [ ] B.md
-```
+<!-- markdownlint-disable MD033 -->
 
-**Depth is driven by your ticks, not by a number you guess up front.** Tick `B.md` and it expands, applying the same rule one level deeper — `B`'s attachments come in checked, `B`'s own linked notes do not:
+<a href="https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/images/screenshots/screenshot-desktop-3.png"><img src="images/screenshots/screenshot-desktop-3.png" alt="Listed once, and mirrored wherever it repeats" width="600"></a>
 
-```text
-[x] A.md
-  [x] A1.jpg
-  [x] A2.jpg
-  [x] B.md
-    [x] B3.jpg
-    [x] B4.jpg
-    [ ] C.md
-```
+<!-- markdownlint-enable MD033 -->
 
-**The export has many roots.** Start from one note, from a multi-selection in the file explorer, or from a whole folder — every note in it becomes a root, and the tree becomes a forest.
+More: [Exporting](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/exporting/), [Example graph](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/example-graph/)
 
-**The notes that point at a note can travel with it.** A hub or topic note is usually shared together with the notes that link to it. Turn on **Offer backlinks** and each note's row also lists the notes linking to it, marked **Links here**. They arrive unchecked whatever the linked-note default says, and one expands only when you tick it.
+### Many roots: notes, selections, folders, the vault
 
-**A running total, before you commit to it.** The dialog keeps a live file count and total size above the tree, so "is this export getting huge?" is answered while you are still ticking rather than after the bundle is written.
+Start from a note, a multi-selection in the Files pane, a folder or the whole vault, and every note in it becomes a root of its own. **Offer backlinks** also lists the notes that link to a note, so a hub note can travel with the notes that point at it.
 
-**Links that survive the trip.** By default the bundle keeps its vault-relative structure, so links between included files still resolve after extraction. Links to files you left out are handled by a policy you choose rather than silently breaking.
+More: [Exporting](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/exporting/), [What arrives checked](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/settings/#what-arrives-checked)
 
-**Names that carry their context.** A copy that leaves the vault leaves its folder and its note behind, so it can take them along in its name. Set a **File name pattern** such as `{{noteTitle}} - {{fileName}}`, and `Scan.pdf` from a note titled `Passport renewal` travels as `Passport renewal - Scan.pdf`. Pick a **Layout**: the vault's folders, the vault's folders minus the parents every file shares, or one flat folder. The tree shows each file's outgoing name and lets you rename any one of them. When two names meet in one folder, both get their folder names in front, and the rows are marked. Links between exported files are rewritten to follow, a signature such as `Scan.pdf.p7s` keeps its file's new name, and the vault itself never changes.
+### Links that survive the trip
 
-**An export that explains itself.** Turn on **Write a README into the bundle**, and the bundle carries a `README.md` that lists each file and says what it is: a note you picked, or a file that came along with one. **Copy message text** in the dialog copies a short description of the export (what it holds, how big it is, the notes in it) to paste into the e-mail it travels with. And **Log exports in the note**, off by default, adds a line under `## Export log` at the end of the note you exported: when, as what, which files and, if you type it in the dialog's **Sent to** field, who it was for.
+Links between exported files are rewritten to resolve inside the bundle, and links to files you left out are kept, turned into text or removed, as you choose. Pick a **Layout** and a **File name pattern** such as `{{noteTitle}} - {{fileName}}`, and `Scan.pdf` from a note titled `Passport renewal` travels as `Passport renewal - Scan.pdf`, with every link following it.
 
-## Usage
+More: [Names that carry their context](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/exporting/#names-that-carry-their-context)
 
-- Right-click a note in the file explorer → **Export with dependencies**.
-- Right-click a folder → every note in it becomes a root.
-- Select several files, right-click → **Export with dependencies**.
-- Command palette → **Export active note with its dependencies**.
-- Command palette → **Export the whole vault**.
-- Right-click an attachment → **Export a renamed copy**, which writes that one file, named by the pattern, without its note.
+### A folder, a ZIP, an EPUB or a PDF
 
-On the desktop, **Export** opens a system directory picker, so the bundle can land anywhere — including outside your vault. On mobile there is no such picker, so it goes to a vault-relative folder instead. Either way, turning on **Create a ZIP archive** gives you a single `.zip` rather than a folder.
+The **Format** dropdown turns the same selection into an **EPUB book** with a chapter per note or a **PDF document** with each note on a new page, rendered as Reading view shows it. A book exported from one note takes its title, author, language and cover from that note's properties. On a phone the PDF goes through the system print dialog.
 
-The **Format** dropdown under the tree turns the same selection into one document instead of a bundle: an **EPUB book** with a chapter per checked note, or a **PDF document** with each note starting on a new page. On a phone the PDF goes through the system print dialog, where **Save as PDF** saves it; that needs Obsidian 1.15.0 or later. Both are rendered the way Reading view shows them, embedded images included, and a link to another checked note jumps to it inside the document. The **Export format** setting picks which one the dropdown starts on. A book exported from a single note takes its title, author, language and cover image from that note's `title`, `author`, `language` and `cover` properties. Each note is headed by its title once: the **Note title** setting picks it from the note's leading level-1 heading, its `title` property or its file name, in the order you choose, and a note whose own heading already says it gets no second heading above it. A note whose three disagree is named in the completion notice.
+More: [One document instead of a bundle](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/exporting/#one-document-instead-of-a-bundle-epub-and-pdf)
 
-When the export is written, `Advanced Markdown Export` opens it, as Obsidian's own **Export to PDF** opens the PDF it writes: a bundle folder in your file manager, and a ZIP, an EPUB or a PDF in the app your system opens it with. The **After export** setting changes that to **Show it in its folder** or **Do nothing**. Whichever you pick, the notice that reports the export has **Open** and **Show in folder** buttons. On a phone, **Open** hands the file to the app that opens its type, and **Show in file explorer** reveals it in Obsidian's file explorer.
+### An export that explains itself
 
-A long export shows its progress in a notice with a **Cancel** button: the files written so far, or the notes rendered so far for an EPUB or a PDF. **Cancel** stops between files. A bundle keeps the files already written, and a ZIP is written with them. An EPUB or a PDF is written only once every note is rendered, so a cancelled one writes nothing.
+The bundle can carry a `README.md` saying what each file is, **Copy message text** copies a short description for the e-mail it travels with, and **Log exports in the note** records when and to whom a note was sent. `Dataview` and `Tasks` queries can travel as their rendered results.
 
-Notes built on `Dataview` or `Tasks` queries can travel as their results: turn on **Render plugin code blocks** and each query is replaced in the export by what it renders, converted to markdown, so a reader without the plugin sees the list rather than the query.
+More: [Telling the reader what they got](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/exporting/#telling-the-reader-what-they-got), [`Dataview` and `Tasks` queries](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/exporting/#dataview-and-tasks-queries)
+
+## Documentation
+
+- [Documentation](https://mnaoumov.dev/obsidian-advanced-markdown-export/): the demo vault as a website, one guide per feature.
+- [Settings](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/settings/): every option, from what arrives checked to what gets written.
+- [Where it goes](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/exporting/#where-it-goes) and [After the export](https://mnaoumov.dev/obsidian-advanced-markdown-export/guides/exporting/#after-the-export): the destination on desktop and mobile, and what opens when it is written.
+- [Screenshots](https://github.com/mnaoumov/obsidian-advanced-markdown-export/tree/HEAD/images/screenshots): the export tree on desktop and on a phone.
+- [Debugging](https://mnaoumov.dev/obsidian-lib/guides/debugging/): debug messages for this plugin (id: `advanced-markdown-export`) are hidden by default.
+- [Changelog](https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/CHANGELOG.md)
+- [Contributing](https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/HEAD/CONTRIBUTING.md)
+- [Beta versions](https://github.com/mnaoumov/obsidian-advanced-markdown-export/releases): install the latest beta with [BRAT](https://community.obsidian.md/plugins/obsidian42-brat), by clicking [Install via BRAT](https://intradeus.github.io/http-protocol-redirector?r=obsidian://brat?plugin=https://github.com/mnaoumov/obsidian-advanced-markdown-export).
 
 ## See also
 
@@ -120,32 +101,6 @@ Notes built on `Dataview` or `Tasks` queries can travel as their results: turn o
 | [`Trans Vault`](https://community.obsidian.md/plugins/transvault) | Copy/move to another vault; reviewed direct-link tree; desktop-only | Broader destination: bundle anywhere; follows links as deep as selected |
 
 Last searched for similar plugins on 2026-11-25.
-
-## Installation
-
-The plugin is available in [the official Community Plugins repository](https://community.obsidian.md/plugins/advanced-markdown-export).
-
-### Beta versions
-
-To install the latest beta release of this plugin (regardless if it is available in [the official Community Plugins repository](https://community.obsidian.md) or not), follow these steps:
-
-1. Ensure you have the [BRAT plugin](https://community.obsidian.md/plugins/obsidian42-brat) installed and enabled.
-2. Click [Install via BRAT](https://intradeus.github.io/http-protocol-redirector?r=obsidian://brat?plugin=https://github.com/mnaoumov/obsidian-advanced-markdown-export).
-3. An Obsidian pop-up window should appear. In the window, click the `Add plugin` button once and wait a few seconds for the plugin to install.
-
-## Debugging
-
-By default, debug messages for this plugin (id: `advanced-markdown-export`) are hidden.
-
-If you need to enable them, refer to the [documentation](https://mnaoumov.dev/obsidian-lib/guides/debugging/).
-
-## Changelog
-
-All notable changes to this project will be documented in the [CHANGELOG](./CHANGELOG.md).
-
-## Contributing
-
-Contributions are welcome — see [CONTRIBUTING](./CONTRIBUTING.md) to get set up.
 
 ## Support
 
