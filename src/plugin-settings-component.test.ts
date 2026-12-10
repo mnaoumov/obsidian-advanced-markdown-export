@@ -11,6 +11,7 @@ import {
   vi
 } from 'vitest';
 
+import { PATH_ENTRY_SYNTAX_VERSION } from './legacy-ignored-folders.ts';
 import { PluginSettingsComponent } from './plugin-settings-component.ts';
 import {
   DanglingLinkAction,
@@ -62,6 +63,29 @@ describe('PluginSettingsComponent', () => {
       const record: Record<string, unknown> = {};
       await component['onLoadRecord'](record);
       expect(record['danglingLinkAction']).toBeUndefined();
+    });
+
+    it('should convert ignoredFolders saved before the PathSettings syntax and stamp the syntax version', async () => {
+      const component = createComponent();
+      const record: Record<string, unknown> = { ignoredFolders: ['Archive/', '', 'Notes [old]*'] };
+      await component['onLoadRecord'](record);
+      expect(record['ignoredFolders']).toEqual(['Archive', String.raw`Notes \[old]\*`]);
+      expect(record['pathEntrySyntaxVersion']).toBe(PATH_ENTRY_SYNTAX_VERSION);
+    });
+
+    it('should stamp the syntax version on a record with no ignoredFolders', async () => {
+      const component = createComponent();
+      const record: Record<string, unknown> = { ignoredFolders: 'not a list' };
+      await component['onLoadRecord'](record);
+      expect(record['ignoredFolders']).toBe('not a list');
+      expect(record['pathEntrySyntaxVersion']).toBe(PATH_ENTRY_SYNTAX_VERSION);
+    });
+
+    it('should leave ignoredFolders alone once they are in the PathSettings syntax', async () => {
+      const component = createComponent();
+      const record: Record<string, unknown> = { ignoredFolders: ['*.pdf'], pathEntrySyntaxVersion: PATH_ENTRY_SYNTAX_VERSION };
+      await component['onLoadRecord'](record);
+      expect(record['ignoredFolders']).toEqual(['*.pdf']);
     });
 
     it('should call super.onLoadRecord', async () => {
@@ -127,6 +151,20 @@ describe('PluginSettingsComponent', () => {
       );
       expect(validator('{{noteTitle}} - {{fileName}} {{date:YYYY}}')).toBeNull();
       expect(validator('{{title}} {{folder}} {{title}}')).toBe('Unknown token: {{title}}, {{folder}}');
+    });
+
+    it('should name an ignored-folder entry that is not a valid glob or regular expression', () => {
+      const validator = castTo<(value: readonly string[]) => null | string>(
+        getRegisteredValidators().find((candidate) => candidate.key === 'ignoredFolders')?.validator
+      );
+      expect(validator(['Archive', '*.pdf', String.raw`/draft\.md$/`])).toBeNull();
+      expect(validator(['/(/'])).toContain('/(/');
+    });
+
+    it('should accept only the current path entry syntax version', () => {
+      const validator = getRegisteredValidators().find((candidate) => candidate.key === 'pathEntrySyntaxVersion');
+      expect(validator?.validator(PATH_ENTRY_SYNTAX_VERSION)).toBeNull();
+      expect(validator?.validator(1)).toBe('Saved path entries are in an unknown syntax.');
     });
   });
 });
