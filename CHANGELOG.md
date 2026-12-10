@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 1.4.0
+
+This release has 6 new features, 1 fix and 2 documentation changes. 9 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- rename the plugin to `Advanced Export`, keeping the id advanced-markdown-export
+- **settings:** link the update notice straight to the repository changelog
+- export PDF on a phone through the system print dialog
+- show each note title once in a PDF or EPUB
+- offer to open the export result after an export
+- context README, message text to copy and an optional export log
+
+### Fixed
+
+- **settings:** match ignored folders through PathSettings, with globs and regular expressions
+
+### Documentation
+
+- **readme:** migrate to the four-audience skeleton with a demo film hero
+- build the documentation site from the demo vault
+
 ## 1.3.0
 
 This release has 4 new features, 1 fix and 4 documentation changes. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
