@@ -1,5 +1,7 @@
 import type { ReadonlyDeep } from 'type-fest';
 
+import { PATH_ENTRY_SYNTAX_VERSION } from './legacy-ignored-folders.ts';
+
 /**
  * What happens once an export has been written. Stored by value. Whichever it is, the completion notice
  * still offers its Open and Show in folder buttons.
@@ -185,7 +187,8 @@ export class PluginSettings {
   public fileNamePattern = '{{fileName}}';
 
   /**
-   * Folders whose files are never offered as dependencies. Matched against the file's path.
+   * Paths whose files are never offered as dependencies, in the `PathSettings` syntax: plain paths and folders, globs
+   * and `/regular expressions/flags`, all case-insensitive.
    */
   public ignoredFolders: readonly string[] = [];
 
@@ -211,6 +214,12 @@ export class PluginSettings {
    * Where bundles are written. Empty means ask every time.
    */
   public outputFolderPath = '';
+
+  /**
+   * The syntax {@link ignoredFolders} is written in. Saved data without it predates `PathSettings` there, and is
+   * converted once at load.
+   */
+  public pathEntrySyntaxVersion = PATH_ENTRY_SYNTAX_VERSION;
 
   /**
    * The paper size of a PDF export. Letter by default, as Obsidian's own **Export to PDF**.

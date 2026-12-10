@@ -300,6 +300,46 @@ describe('DependencyResolver', () => {
       expect(await resolve('A.md', 'See [[Archive/B]].')).toHaveLength(1);
     });
 
+    it('should drop a dependency matched by an ignored-folder glob', async () => {
+      settings.ignoredFolders = ['*.pdf'];
+      app.vault.createFolderSync__('Deep');
+      createFile('Deep/Scan.pdf', '');
+      createFile('C.md', '# C');
+
+      const dependencies = await resolve('A.md', 'See [[Deep/Scan.pdf]] and [[C]].');
+
+      expect(dependencies.map((dependency) => dependency.path)).toEqual(['C.md']);
+    });
+
+    it('should drop a dependency matched by an ignored-folder regular expression', async () => {
+      settings.ignoredFolders = [String.raw`/draft\.md$/`];
+      createFile('My draft.md', '# Draft');
+      createFile('C.md', '# C');
+
+      const dependencies = await resolve('A.md', 'See [[My draft]] and [[C]].');
+
+      expect(dependencies.map((dependency) => dependency.path)).toEqual(['C.md']);
+    });
+
+    it('should match an ignored folder whatever its letter case', async () => {
+      settings.ignoredFolders = ['archive'];
+      app.vault.createFolderSync__('Archive');
+      createFile('Archive/B.md', '# B');
+
+      expect(await resolve('A.md', 'See [[Archive/B]].')).toEqual([]);
+    });
+
+    it('should pick up a replaced ignored-folder list on the next resolve', async () => {
+      app.vault.createFolderSync__('Archive');
+      createFile('Archive/B.md', '# B');
+      const resolver = createResolver();
+      const source = createFile('A.md', 'See [[Archive/B]].');
+
+      expect(await resolver.resolve(source)).toHaveLength(1);
+      settings.ignoredFolders = ['Archive'];
+      expect(await resolver.resolve(source)).toEqual([]);
+    });
+
     it('should drop a note carrying an ignored tag, with or without the hash', async () => {
       settings.ignoredTags = ['draft', '#private'];
       createFile('B.md', '# B\n\n#draft');

@@ -90,7 +90,7 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       }),
       this.settingEx({
-        desc: 'Files in these folders are never offered as dependencies.',
+        desc: 'Files matching these are never offered as dependencies. One vault-relative path, folder, glob or /regular expression/ per line, such as Archive, **/*.canvas or /draft\\.md$/. In a glob, * is part of a name, ** any folders, ? one character and [abc] one of them; a glob with no / matches a name in any folder. Letter case is ignored.',
         name: 'Ignored folders',
         render: (setting) => {
           setting.addMultipleText((multipleText) => {

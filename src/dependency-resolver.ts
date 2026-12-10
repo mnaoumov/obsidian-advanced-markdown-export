@@ -17,6 +17,7 @@ import {
   getCacheSafe,
   getReferences
 } from '@mnaoumov/obsidian-lib/metadata-cache';
+import { PathSettings } from '@mnaoumov/obsidian-lib/path-settings';
 import { isCanvasFileNodeReference } from '@mnaoumov/obsidian-lib/reference';
 import { getAllTags } from 'obsidian';
 
@@ -104,6 +105,8 @@ interface ResolvedReference {
  */
 export class DependencyResolver {
   private readonly app: App;
+  private ignoredFoldersMatcher: null | PathSettings = null;
+  private ignoredFoldersMatcherSource: null | readonly string[] = null;
   private readonly settings: ReadonlyPluginSettings;
 
   public constructor(params: DependencyResolverConstructorParams) {
@@ -193,6 +196,22 @@ export class DependencyResolver {
     return dependencies;
   }
 
+  /**
+   * The `PathSettings` built from `ignoredFolders`, rebuilt only when the setting's array is replaced.
+   */
+  private getIgnoredFoldersMatcher(): null | PathSettings {
+    const ignoredFolders = this.settings.ignoredFolders;
+    if (ignoredFolders.length === 0) {
+      return null;
+    }
+    if (this.ignoredFoldersMatcherSource !== ignoredFolders || !this.ignoredFoldersMatcher) {
+      this.ignoredFoldersMatcher = new PathSettings();
+      this.ignoredFoldersMatcher.excludePaths = [...ignoredFolders];
+      this.ignoredFoldersMatcherSource = ignoredFolders;
+    }
+    return this.ignoredFoldersMatcher;
+  }
+
   private async getResolvedReferences(file: TFile): Promise<ResolvedReference[]> {
     if (isCanvasFile(file)) {
       /*
@@ -228,12 +247,7 @@ export class DependencyResolver {
   }
 
   private isIgnored(dependency: Dependency): boolean {
-    const isInIgnoredFolder = this.settings.ignoredFolders.some((ignoredFolder) => {
-      const normalizedFolder = ignoredFolder.replace(/\/+$/, '');
-      return normalizedFolder !== '' && dependency.path.startsWith(`${normalizedFolder}/`);
-    });
-
-    if (isInIgnoredFolder) {
+    if (this.getIgnoredFoldersMatcher()?.isPathIgnored(dependency.path)) {
       return true;
     }
 

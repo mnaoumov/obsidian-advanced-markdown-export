@@ -3,8 +3,13 @@ import type { PluginEventSource } from '@mnaoumov/obsidian-lib/plugin/plugin-eve
 import type { GenericObject } from '@mnaoumov/typescript-lib/type-guards';
 
 import { PluginSettingsComponentBase } from '@mnaoumov/obsidian-lib/components/plugin-settings-component';
+import { pathsValidator } from '@mnaoumov/obsidian-lib/path-settings';
 
 import { findUnknownTokens } from './export-naming.ts';
+import {
+  convertLegacyIgnoredFolder,
+  PATH_ENTRY_SYNTAX_VERSION
+} from './legacy-ignored-folders.ts';
 import {
   DanglingLinkAction,
   PluginSettings
@@ -36,6 +41,16 @@ export class PluginSettingsComponent extends PluginSettingsComponentBase<PluginS
     if (serializedSettings.danglingLinkAction) {
       pluginSettings.danglingLinkAction = DanglingLinkAction.deserialize(serializedSettings.danglingLinkAction);
     }
+
+    if (record['pathEntrySyntaxVersion'] !== undefined) {
+      return;
+    }
+
+    const ignoredFolders = record['ignoredFolders'];
+    if (isStringArray(ignoredFolders)) {
+      record['ignoredFolders'] = ignoredFolders.map((entry) => convertLegacyIgnoredFolder(entry)).filter((entry) => entry !== null);
+    }
+    record['pathEntrySyntaxVersion'] = PATH_ENTRY_SYNTAX_VERSION;
   }
 
   protected override async onSavingRecord(record: GenericObject): Promise<void> {
@@ -55,5 +70,11 @@ export class PluginSettingsComponent extends PluginSettingsComponentBase<PluginS
       const unknownTokens = findUnknownTokens(value);
       return unknownTokens.length === 0 ? null : `Unknown token: ${unknownTokens.map((token) => `{{${token}}}`).join(', ')}`;
     });
+    this.registerValidator('ignoredFolders', (value): null | string => pathsValidator([...value]) ?? null);
+    this.registerValidator('pathEntrySyntaxVersion', (value): null | string => (value === PATH_ENTRY_SYNTAX_VERSION ? null : 'Saved path entries are in an unknown syntax.'));
   }
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
