@@ -4,7 +4,7 @@
   "description": "Export notes with their attachments and linked notes, picked in a dependency tree.",
   "id": "advanced-markdown-export",
   "isDesktopOnly": false,
-  "name": "Advanced Markdown Export",
+  "name": "Advanced Export",
   "version": "1.3.0",
   "minAppVersion": "1.15.1"
 }
