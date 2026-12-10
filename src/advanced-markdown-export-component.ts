@@ -351,7 +351,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
             title: exportParams.fileName
           });
           if (renderedNotes.titleDisagreements.length > 0) {
-            console.warn('Advanced Markdown Export: the title sources of these notes disagree', renderedNotes.titleDisagreements);
+            console.warn('Advanced Export: the title sources of these notes disagree', renderedNotes.titleDisagreements);
           }
 
           const disagreementClause = formatNoteTitleDisagreements(renderedNotes.titleDisagreements);
@@ -624,7 +624,7 @@ export class AdvancedMarkdownExportComponent extends ComponentEx {
     await params.resolvedFile.write(data);
 
     if (renderedNotes.titleDisagreements.length > 0) {
-      console.warn('Advanced Markdown Export: the title sources of these notes disagree', renderedNotes.titleDisagreements);
+      console.warn('Advanced Export: the title sources of these notes disagree', renderedNotes.titleDisagreements);
     }
 
     const disagreementClause = formatNoteTitleDisagreements(renderedNotes.titleDisagreements);

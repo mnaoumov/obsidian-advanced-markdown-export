@@ -14,7 +14,7 @@ Filing from the CLI or the API (`gh issue create --body`, or an AI agent filing 
 
 ## Overview
 
-`Advanced Markdown Export` exports a set of notes together with the files they depend on. The user picks what travels in a checkbox tree; the plugin writes the bundle out with its internal links still resolving.
+`Advanced Export` exports a set of notes together with the files they depend on. The user picks what travels in a checkbox tree; the plugin writes the bundle out with its internal links still resolving.
 
 ## Architecture
 

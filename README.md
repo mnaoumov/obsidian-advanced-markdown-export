@@ -1,4 +1,4 @@
-# Advanced Markdown Export
+# Advanced Export
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/mnaoumov) [![GitHub release](https://img.shields.io/github/v/release/mnaoumov/obsidian-advanced-markdown-export)](https://github.com/mnaoumov/obsidian-advanced-markdown-export/releases) [![Obsidian downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%27advanced-markdown-export%27%5D.downloads&label=Obsidian%20downloads)](https://community.obsidian.md/plugins/advanced-markdown-export) [![Minimum Obsidian version](https://img.shields.io/github/manifest-json/minAppVersion/mnaoumov/obsidian-advanced-markdown-export?label=Obsidian)](https://github.com/mnaoumov/obsidian-advanced-markdown-export/blob/main/manifest.json) [![Coverage: 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/mnaoumov/obsidian-advanced-markdown-export)
 
@@ -17,13 +17,13 @@ Exports a note together with the files it depends on, picked in a tree of checkb
 
 ## Quick start
 
-1. Install the plugin from [the official Community Plugins repository](https://community.obsidian.md/plugins/advanced-markdown-export) and enable it.
+1. Install `Advanced Export` (formerly `Advanced Markdown Export`) from [the official Community Plugins repository](https://community.obsidian.md/plugins/advanced-markdown-export) and enable it.
 2. Right-click a note in the Files pane and choose `Export with dependencies`, tick what should travel with it, and press `Export`.
 
 The documentation is an interactive demo vault, with a worked example graph to export yourself. You can open it by:
 
 1. [Browsing it online](https://mnaoumov.dev/obsidian-advanced-markdown-export/), with nothing installed.
-2. Running the `Advanced Markdown Export: Open demo vault` command, on desktop.
+2. Running the `Advanced Export: Open demo vault` command, on desktop.
 3. Downloading `advanced-markdown-export-demo-vault.zip` from the [Releases](https://github.com/mnaoumov/obsidian-advanced-markdown-export/releases).
 
 ## Feature tour
@@ -79,7 +79,7 @@ More: [Telling the reader what they got](https://mnaoumov.dev/obsidian-advanced-
 
 [My other Obsidian resources](https://mnaoumov.dev/obsidian/)
 
-| Plugin | Features | How `Advanced Markdown Export` differs |
+| Plugin | Features | How `Advanced Export` differs |
 | --- | --- | --- |
 | [`Canvas Bundle`](https://community.obsidian.md/plugins/canvas-bundle) | Canvas ZIP with its notes and attachments | Different starting point: notes/folders; copies canvases unchanged |
 | [`Cluster Export`](https://community.obsidian.md/plugins/cluster-export) | Graph cluster pruning; Markdown/assets export; optional sync; desktop-only | Alternative selection: file tree; one-time export |
@@ -114,7 +114,7 @@ Last searched for similar plugins on 2026-11-25.
 
 Open issues through the [issue forms](https://github.com/mnaoumov/obsidian-advanced-markdown-export/issues/new/choose), not as blank issues.
 
-To report a bug from inside Obsidian, run the `Advanced Markdown Export: Report a bug` command. It opens the bug form with the plugin version, the Obsidian version and your operating system already filled in.
+To report a bug from inside Obsidian, run the `Advanced Export: Report a bug` command. It opens the bug form with the plugin version, the Obsidian version and your operating system already filled in.
 
 Filing from the CLI or the API (`gh issue create --body`, or an AI agent filing for you) skips the form, and `gh issue create --template` cannot load an issue form. In that case, open the matching form in [`.github/ISSUE_TEMPLATE/`](https://github.com/mnaoumov/obsidian-advanced-markdown-export/tree/HEAD/.github/ISSUE_TEMPLATE), copy every field as a `### <label>` heading in the form's order, and fill in each one. Always state the plugin version, the Obsidian version and your operating system.
 
