@@ -6,7 +6,7 @@ This release has 6 new features, 1 fix and 2 documentation changes. 9 maintenanc
 
 ### New
 
-- rename the plugin to `Advanced Export`, keeping the id advanced-markdown-export
+- rename the plugin to `Advanced Export` (formerly `Advanced Markdown Export`), keeping the id advanced-markdown-export
 - **settings:** link the update notice straight to the repository changelog
 - export PDF on a phone through the system print dialog
 - show each note title once in a PDF or EPUB
